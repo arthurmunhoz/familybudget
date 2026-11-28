@@ -659,7 +659,11 @@ here too:
   `500 FUNCTION_INVOCATION_FAILED`. `npx vercel logs <deployment-url> --json`
   gives the exact missing module.
 - Deploys are MANUAL: `npx vercel deploy --prod --yes` (add
-  `--scope arthur-munhoz-projects`, or it fails "Not authorized"). **`tsc` and
+  `--scope arthur-munhoz-projects`, or it fails "Not authorized"). The Vercel
+  project is **`oneroof`**, not the folder name: in a fresh clone with no
+  `.vercel/` link, `vercel deploy` silently CREATES a new "familybudget" project
+  instead (happened 2026-11-28). Run `npx vercel link --yes --project oneroof
+  --scope arthur-munhoz-projects` first and check `.vercel/project.json`. **`tsc` and
   `npm run build` do NOT cover `api/`** — neither would have caught the above.
   After deploying any `api/` change, curl the endpoint and confirm it boots.
 - **A `VITE_*` var added with `vercel env add` defaults to type "Sensitive" on
