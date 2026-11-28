@@ -870,6 +870,7 @@ export const en = {
   "casa.roof.tapToTalk": "Tap to talk or type",
   "casa.roof.muted": "Not listening — tap the mic",
   "casa.roof.micDenied": "Allow the microphone to use “Hey Roof”",
+  "casa.roof.noVoice": "This browser can’t listen — use Chrome, Edge or Safari",
   "casa.roof.mute": "Stop listening for “Hey Roof”",
   "casa.roof.unmute": "Listen for “Hey Roof”",
   "casa.roof.listening": "Listening…",

@@ -409,7 +409,7 @@ export default function Roof({
       return
     }
     tick()
-    if (supported && ears !== 'denied') {
+    if (voiceOk) {
       viaVoice.current = true
       openStage({ k: 'listen' })
       earsRef.current?.capture()
@@ -480,6 +480,7 @@ export default function Roof({
 
   // ── dock ───────────────────────────────────────────────────────────────────
 
+  const voiceOk = supported && ears !== 'denied' && ears !== 'unsupported'
   const live = armed && (ears === 'waiting' || ears === 'hearing')
   const sub = !full
     ? null
@@ -489,6 +490,8 @@ export default function Roof({
         : t('casa.roof.sayIt')
       : supported && ears === 'denied'
         ? t('casa.roof.micDenied')
+        : supported && ears === 'unsupported'
+          ? t('casa.roof.noVoice')
         : supported && muted
           ? t('casa.roof.muted')
           : t('casa.roof.tapToTalk')
@@ -535,7 +538,7 @@ export default function Roof({
             aria-label={muted ? t('casa.roof.unmute') : t('casa.roof.mute')}
             className="casa-press inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-(--surface)"
           >
-            {muted || ears === 'denied' ? <MicOff size={24} className="text-(--text-muted)" aria-hidden /> : <Mic size={24} color={GREEN} aria-hidden />}
+            {muted || !voiceOk ? <MicOff size={24} className="text-(--text-muted)" aria-hidden /> : <Mic size={24} color={GREEN} aria-hidden />}
           </button>
         ) : null}
         <button
@@ -597,7 +600,7 @@ export default function Roof({
                 await show({ kind: 'done', tone: 'orb', title: t('casa.roof.failed'), speak: t('casa.roof.failed'), check: false }, label)
               }
             }}
-            canListen={supported && ears !== 'denied'}
+            canListen={voiceOk}
             otherName={(data.members.find((m) => m.email !== me.email) ?? data.members[0])?.first || 'Ana'}
           />
         </Grow>

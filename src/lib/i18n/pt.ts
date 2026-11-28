@@ -860,6 +860,7 @@ export const pt: Record<keyof typeof en, string> = {
   "casa.roof.tapToTalk": "Toque para falar ou escrever",
   "casa.roof.muted": "Sem ouvir — toque no microfone",
   "casa.roof.micDenied": "Permita o microfone para usar “Oi Casa”",
+  "casa.roof.noVoice": "Este navegador não ouve — use Chrome, Edge ou Safari",
   "casa.roof.mute": "Parar de ouvir “Oi Casa”",
   "casa.roof.unmute": "Ouvir “Oi Casa”",
   "casa.roof.listening": "Estou ouvindo…",

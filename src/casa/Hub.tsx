@@ -82,7 +82,9 @@ export default function Hub() {
   useEffect(() => {
     const id = setInterval(() => {
       const r = (n: number) => Math.round((Math.random() * 2 - 1) * n)
-      setDrift({ x: r(8), y: r(6), cx: r(16), cy: r(10) })
+      // The clock only drifts RIGHT: its column clips on the left (landscape
+      // .casa-side scrolls), so a leftward drift cut off the "1" and "Boa tarde".
+      setDrift({ x: r(8), y: r(6), cx: Math.round(Math.random() * 16), cy: r(10) })
     }, DRIFT_MS)
     return () => clearInterval(id)
   }, [])

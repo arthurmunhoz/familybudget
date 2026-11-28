@@ -165,6 +165,13 @@ export class RoofEars {
   private hearingOff: ReturnType<typeof setTimeout> | null = null
   private fails = 0
   private denied = false
+  // Opera (and Brave) ship a webkitSpeechRecognition that starts fine but never
+  // hears a word: every session ends in an error ('network') with no result.
+  // A few of those before ANY result → this browser can't do it; say so
+  // instead of showing "Say 'Oi Casa'" over a deaf loop (owner, 2026-11-28).
+  private heardAny = false
+  private deadErrs = 0
+  private broken = false
   private lang: string
   private h: EarsHandlers
 
@@ -229,6 +236,10 @@ export class RoofEars {
   /** Back from the background: start again if we should be on. */
   wakeUp() {
     this.fails = 0
+    if (this.broken) {
+      this.broken = false
+      this.deadErrs = 0
+    }
     this.ensure()
   }
 
@@ -241,7 +252,7 @@ export class RoofEars {
   }
 
   get state(): EarsState {
-    if (!SRClass()) return 'unsupported'
+    if (!SRClass() || this.broken) return 'unsupported'
     if (this.denied) return 'denied'
     if (this.mode === 'capture') return 'capturing'
     if (this.mode === 'wake' && this.running) return this.hearingOff ? 'hearing' : 'waiting'
@@ -259,8 +270,8 @@ export class RoofEars {
 
   private ensure() {
     const need = this.mode !== 'paused' || this.wakeArmed
-    this.wantOn = need
-    if (need && !this.running) this.begin()
+    this.wantOn = need && !this.broken
+    if (this.wantOn && !this.running) this.begin()
   }
 
   private recycle() {
@@ -298,7 +309,13 @@ export class RoofEars {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         this.denied = true
         this.wantOn = false
-      } else if (e.error !== 'no-speech' && e.error !== 'aborted') this.fails++
+      } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+        this.fails++
+        if (!this.heardAny && ++this.deadErrs >= 3) {
+          this.broken = true
+          this.wantOn = false
+        }
+      }
     }
     rec.onend = () => {
       this.running = false
@@ -331,6 +348,7 @@ export class RoofEars {
 
   private onResult(e: SREvent) {
     this.fails = 0
+    this.heardAny = true
     for (let i = e.resultIndex; i < e.results.length; i++) {
       this.results[i] = e.results[i][0]?.transcript ?? ''
       this.finals[i] = e.results[i].isFinal
