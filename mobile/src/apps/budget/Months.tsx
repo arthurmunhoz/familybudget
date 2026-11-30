@@ -5,7 +5,8 @@
 // header menu renames or deletes the budget. RN port of budget/Months.tsx.
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
-import { GestureHandlerRootView, Swipeable } from 'react-native-gesture-handler'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router, useFocusEffect } from 'expo-router'
 import {
@@ -770,7 +771,7 @@ function PeriodCard({
 }) {
   const { c } = useTheme()
   const { t } = useI18n()
-  const swipeRef = useRef<Swipeable>(null)
+  const swipeRef = useRef<SwipeableMethods>(null)
 
   const card = (
     <Card onPress={onOpen} style={{ paddingVertical: sp.md }}>
@@ -810,7 +811,7 @@ function PeriodCard({
   if (!deletable) return card
 
   return (
-    <Swipeable
+    <ReanimatedSwipeable
       ref={swipeRef}
       friction={2}
       rightThreshold={40}
@@ -839,7 +840,7 @@ function PeriodCard({
       )}
     >
       {card}
-    </Swipeable>
+    </ReanimatedSwipeable>
   )
 }
 

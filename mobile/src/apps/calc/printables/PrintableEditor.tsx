@@ -6,7 +6,7 @@
 // filled in. It never leaves the phone — nothing here touches Supabase except
 // reading household members' phones for the quick-fill.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Alert, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type ViewInstance } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Localization from 'expo-localization'
 import { router } from 'expo-router'
@@ -68,14 +68,14 @@ export function PrintableEditor({ template }: { template: PrintableTemplate }) {
   const { t, lang } = useI18n()
   const { profile, profiles } = useAuth()
   const { width: screenW } = useWindowDimensions()
-  const cardRef = useRef<View>(null)
+  const cardRef = useRef<ViewInstance>(null)
 
   const [values, setValues] = useState<PrintValues>({})
   const [color, setColor] = useState(CARD_COLORS[0])
   const [loaded, setLoaded] = useState(false)
   const [phones, setPhones] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<'print' | 'share' | null>(null)
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   const [scrolled, setScrolled] = useState(false)
   const [fieldsY, setFieldsY] = useState(0)
 

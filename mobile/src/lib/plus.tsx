@@ -200,7 +200,7 @@ export function PlusProvider({ children }: { children: ReactNode }) {
   const appState = useRef(AppState.currentState)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
-      const wasBackground = appState.current.match(/inactive|background/)
+      const wasBackground = appState.current?.match(/inactive|background/)
       appState.current = next
       if (wasBackground && next === 'active') void refresh()
     })

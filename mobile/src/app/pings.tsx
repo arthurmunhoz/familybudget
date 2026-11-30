@@ -7,7 +7,7 @@
 // NudgesBanner (which owns its own Supabase Realtime subscription and carries
 // the Got it / Call actions), and it drops off once acknowledged or expired.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Keyboard, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 import { router } from 'expo-router'
 import { ChevronLeft, Settings2 } from 'lucide-react-native'
 
@@ -36,7 +36,7 @@ export default function NudgesScreen() {
   // Screen's scroll mode shrinks the page to the space above the keyboard;
   // this then brings the field up into that space once the keyboard is in
   // (or straight away, when it already was).
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   const onWriteFocus = useCallback(() => {
     const toEnd = () => scrollRef.current?.scrollToEnd({ animated: true })
     if (Keyboard.isVisible()) {

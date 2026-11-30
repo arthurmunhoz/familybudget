@@ -15,7 +15,7 @@
 // would otherwise drop everything you'd entered (on the by-item split, that's
 // a metered photo scan).
 import { useEffect, type ReactNode, type RefObject } from 'react'
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Stack, router } from 'expo-router'
 import Animated, {
@@ -85,7 +85,7 @@ export function WizardScreen({
   sideBySide?: boolean
   /** The page's scroller, for a screen that scrolls itself (the luggage tag's
    *  "Edit details ↓"). */
-  scrollRef?: RefObject<ScrollView | null>
+  scrollRef?: RefObject<ScrollViewInstance | null>
   onScroll?: (y: number) => void
   /** Allow the iOS edge swipe to leave the wizard. Defaults to the first step
    *  only; result screens (whose back arrow exits) turn it on too. */

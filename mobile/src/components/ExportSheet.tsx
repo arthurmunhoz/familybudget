@@ -98,7 +98,9 @@ export function ExportSheet({ visible, onClose }: { visible: boolean; onClose: (
         : t('export.working')
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={() => !busy && onClose()} onDismiss={sharePending}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={() => {
+        if (!busy) onClose()
+      }} onDismiss={sharePending}>
       <View style={st.backdrop}>
         <Pressable style={{ flex: 1 }} onPress={() => !busy && onClose()} accessible={false} />
         <View style={[st.sheet, { backgroundColor: c.sheet, paddingBottom: bottomGap }]}>

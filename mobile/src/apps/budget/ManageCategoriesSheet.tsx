@@ -12,7 +12,7 @@
 // 2026-11 redesign: grouped FormSections (rows + hairlines on a card) inside
 // the shared FormSheet, instead of bare rows and a dashed add-button.
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
-import { Alert, Keyboard, StyleSheet, TextInput, View } from 'react-native'
+import { Alert, Keyboard, StyleSheet, TextInput, View, type ViewInstance } from 'react-native'
 import { Pressable } from '@/components/Pressable'
 import { ChevronRight, Plus, RotateCcw, Settings2, Trash2 } from 'lucide-react-native'
 
@@ -67,7 +67,7 @@ function EditorRow({
   const tint = useTint()
   const { t } = useI18n()
   const reveal = useRevealOnFocus()
-  const row = useRef<View>(null)
+  const row = useRef<ViewInstance>(null)
   const canSave = !busy && Boolean(name.trim())
   return (
     <View

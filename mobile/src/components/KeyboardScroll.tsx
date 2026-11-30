@@ -24,7 +24,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { ScrollView, View, type ScrollViewProps } from 'react-native'
+import { ScrollView, View, type ScrollViewProps, type ScrollViewInstance, type ViewInstance } from 'react-native'
 
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight'
 
@@ -35,7 +35,7 @@ const REVEAL_MARGIN = 14
  *  a slow keyboard animation self-corrects rather than landing short. */
 const REVEAL_DELAY = 90
 
-type FocusReporter = (node: View | null) => void
+type FocusReporter = (node: ViewInstance | null) => void
 
 const noop: FocusReporter = () => {}
 const Ctx = createContext<FocusReporter | null>(null)
@@ -52,12 +52,12 @@ export function KeyboardScroll({
   onScroll,
   ...rest
 }: ScrollViewProps & { children: ReactNode }) {
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   // The scroll's CONTENT view — what field positions are measured against.
   // Taken as a ref rather than via getInnerViewNode(), which goes through the
   // deprecated findNodeHandle.
-  const contentRef = useRef<View>(null)
-  const focused = useRef<View | null>(null)
+  const contentRef = useRef<ViewInstance>(null)
+  const focused = useRef<ViewInstance | null>(null)
   const offsetY = useRef(0)
   const viewportH = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -116,9 +116,7 @@ export function KeyboardScroll({
     <Ctx.Provider value={report}>
       <ScrollView
         ref={scrollRef}
-        // Cast: RN types `innerViewRef` as RefObject<View>, but every ref
-        // starts null — the type just predates React 19's stricter RefObject.
-        innerViewRef={contentRef as RefObject<View>}
+        innerViewRef={contentRef}
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={16}
         {...rest}

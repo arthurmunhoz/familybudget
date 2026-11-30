@@ -36,7 +36,7 @@ import { router } from 'expo-router'
 import { GradientBox } from '@/components/home/GradientBox'
 import { useScreenCorner } from '@/hooks/useScreenCorner'
 import { useLinkParam } from '@/hooks/useLinkParam'
-import { Swipeable } from 'react-native-gesture-handler'
+import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
 import { memberColor } from '@/lib/calendar'
 
 import { DismissKeyboard, Loader, Txt } from '@/components/ui'
@@ -928,7 +928,7 @@ export default function ShoppingList() {
                 <Txt variant="muted" style={{ textAlign: 'center', marginTop: sp.xl }}>
                   {t('shopping.storeEmpty', { store: activeStore.name })}
                 </Txt>
-              ) : null
+              ) : undefined
             }
             stickySectionHeadersEnabled={false}
             // flex:1 so the list fills the space ABOVE the add bar (which is now
@@ -1356,9 +1356,9 @@ function StoreTile({
  *  to rebuild and the row slides out, so no confirm). Module scope. */
 function SwipeToDelete({ label, onDelete, children }: { label: string; onDelete: () => void; children: React.ReactNode }) {
   const { c } = useTheme()
-  const ref = useRef<Swipeable>(null)
+  const ref = useRef<SwipeableMethods>(null)
   return (
-    <Swipeable
+    <ReanimatedSwipeable
       ref={ref}
       friction={2}
       rightThreshold={40}
@@ -1377,7 +1377,7 @@ function SwipeToDelete({ label, onDelete, children }: { label: string; onDelete:
       )}
     >
       {children}
-    </Swipeable>
+    </ReanimatedSwipeable>
   )
 }
 

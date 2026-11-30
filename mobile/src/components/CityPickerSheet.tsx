@@ -10,7 +10,7 @@
 // itself; under edge-to-edge it doesn't, and the whole sheet (field included)
 // stayed behind the keyboard.
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native'
 import { ChevronRight, CloudSun, MapPin, Search, X } from 'lucide-react-native'
 
 import { Txt } from './ui'
@@ -27,7 +27,7 @@ export function CityPickerSheet({ onClose, onSaved }: { onClose: () => void; onS
   const { c } = useTheme()
   const bottomGap = useBottomGap(sp.lg)
   const { lift, room, clearOfBars, onRootLayout } = useSheetLift()
-  const inputRef = useRef<TextInput>(null)
+  const inputRef = useRef<TextInputInstance>(null)
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<HomeLocation[]>([])
   const [searching, setSearching] = useState(false)

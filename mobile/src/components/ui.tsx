@@ -17,6 +17,9 @@ import {
   View,
   type StyleProp,
   type ViewStyle,
+  type ScrollViewInstance,
+  type TextInputInstance,
+  type ViewInstance,
 } from 'react-native'
 import { Pressable } from './Pressable'
 import type { ScrollViewProps } from 'react-native'
@@ -112,7 +115,7 @@ export function Screen({
   header?: ReactNode
   /** Optional ref to the inner ScrollView (only when `scroll`) — for
    *  programmatic scroll-to, e.g. deep-linking to a section. */
-  scrollRef?: Ref<ScrollView>
+  scrollRef?: Ref<ScrollViewInstance>
   /** Scroll handler for the inner ScrollView (only when `scroll`) — e.g. an
    *  `Animated.event` driving a collapsing header. The scroller is an
    *  `Animated.ScrollView`, so a NATIVE-driven event attaches here. */
@@ -357,13 +360,13 @@ export function Field({
 }: TextInputProps & {
   label?: string
   /** Forwarded to the TextInput (via `rest`) — e.g. to focus it from a modal's onShow. */
-  ref?: Ref<TextInput>
+  ref?: Ref<TextInputInstance>
 }) {
   const { c } = useTheme()
   // Inside a <KeyboardScroll>, focusing scrolls this row into view above the
   // keyboard. Inert everywhere else — see components/KeyboardScroll.tsx.
   const reveal = useRevealOnFocus()
-  const row = useRef<View>(null)
+  const row = useRef<ViewInstance>(null)
   return (
     <View ref={row} style={{ gap: 6 }}>
       {label ? <Txt variant="label">{label}</Txt> : null}

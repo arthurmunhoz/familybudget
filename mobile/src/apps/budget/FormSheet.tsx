@@ -8,7 +8,7 @@
 // Modal's tree — a Modal rendered as a sibling of an open one silently fails
 // to present on iOS.
 import type { ReactNode, Ref } from 'react'
-import { Keyboard, Modal, StyleSheet, View } from 'react-native'
+import { Keyboard, Modal, StyleSheet, View, type ViewInstance } from 'react-native'
 import { X, type LucideIcon } from 'lucide-react-native'
 
 import { Pressable } from '@/components/Pressable'
@@ -60,7 +60,7 @@ export function FormSheet({
   /** Tallest the sheet may get, as a share of the room above the keyboard. */
   maxShare?: number
   /** The sheet panel — a host measures it to fly a "landing" ghost from it. */
-  sheetRef?: Ref<View>
+  sheetRef?: Ref<ViewInstance>
   /** Flip to 'none' (or 'fade') just before unmounting to skip the slide-out. */
   animationType?: 'slide' | 'fade' | 'none'
 }) {

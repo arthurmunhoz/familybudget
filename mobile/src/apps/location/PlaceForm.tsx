@@ -10,7 +10,7 @@
 // chip wall, the notify options are ToggleRows, and "whose comings and goings"
 // is a multi-select row whose checked list opens in a nested sheet.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { Alert, Modal, ScrollView, StyleSheet, TextInput, View, type ViewInstance } from 'react-native'
 import { Pressable } from '@/components/Pressable'
 import * as Location from 'expo-location'
 import { router } from 'expo-router'
@@ -77,7 +77,7 @@ function SearchRow({ value, onChangeText }: { value: string; onChangeText: (v: s
   const { c } = useTheme()
   const { t } = useI18n()
   const reveal = useRevealOnFocus()
-  const row = useRef<View>(null)
+  const row = useRef<ViewInstance>(null)
   return (
     <View ref={row} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: ROW_MIN_H, paddingHorizontal: sp.md }}>
       <Search size={17} color={c.textMuted} />

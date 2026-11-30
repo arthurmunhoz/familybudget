@@ -16,9 +16,9 @@
 // that can change (validation, busy flags). Without `disabled` it is a plain
 // pass-through. Covered by __tests__/pressable.test.tsx.
 import { forwardRef } from 'react'
-import { Pressable as RNPressable, type PressableProps, type View } from 'react-native'
+import { Pressable as RNPressable, type PressableProps, type View, type ViewInstance } from 'react-native'
 
-export const Pressable = forwardRef<View, PressableProps>(function Pressable(props, ref) {
+export const Pressable = forwardRef<ViewInstance, PressableProps>(function Pressable(props, ref) {
   return <RNPressable key={props.disabled ? 'disabled' : 'enabled'} ref={ref} {...props} />
 })
 

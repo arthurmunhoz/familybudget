@@ -18,6 +18,7 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type ViewInstance,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg'
@@ -673,7 +674,7 @@ function PeriodDropdown({
   tint?: string
 }) {
   const { c } = useTheme()
-  const ref = useRef<View>(null)
+  const ref = useRef<ViewInstance>(null)
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState({ top: 0, right: 0 })
   const winW = Dimensions.get('window').width

@@ -16,7 +16,7 @@
 // sheet is rendered inside the row's tree so it NESTS in the open form modal
 // instead of sitting beside it (a sibling Modal fails to present on iOS).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { TextInput, View, type TextInputProps } from 'react-native'
+import { TextInput, View, type TextInputProps, type ViewInstance } from 'react-native'
 import { X } from 'lucide-react-native'
 
 import { FormRow, RowValue } from '@/components/form'
@@ -49,7 +49,7 @@ const toHHMM = (d: Date): string =>
 export function InputRow({ title, icon, ...input }: TextInputProps & { title?: boolean; icon?: ReactNode }) {
   const { c } = useTheme()
   const reveal = useRevealOnFocus()
-  const row = useRef<View>(null)
+  const row = useRef<ViewInstance>(null)
   return (
     <View
       ref={row}

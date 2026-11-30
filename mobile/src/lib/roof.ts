@@ -165,8 +165,7 @@ function voiceFile(line: string, lang: string): Promise<File | null> {
     p = fetchVoice(line, lang)
       .then((b64) => {
         if (!b64) return null
-        f.write(b64, { encoding: 'base64' })
-        return f
+        return f.write(b64, { encoding: 'base64' }).then(() => f)
       })
       .catch(() => null)
       .finally(() => fetching.delete(key))

@@ -12,7 +12,7 @@
 //             Tablets show both seas side by side.
 // The other team's fleet never reaches this phone: the server answers shots.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Alert, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle, type ViewInstance } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   FadeIn,
@@ -152,8 +152,8 @@ function Placing({ session, st, myTeam, area }: { session: GameSession; st: Batt
   const side = cell * size
 
   // Window positions, measured on layout and again when a drag starts.
-  const rootRef = useRef<View>(null)
-  const boardRef = useRef<View>(null)
+  const rootRef = useRef<ViewInstance>(null)
+  const boardRef = useRef<ViewInstance>(null)
   const pos = useRef({ root: { x: 0, y: 0 }, board: { x: 0, y: 0 } })
   const measure = useCallback(() => {
     rootRef.current?.measureInWindow((x, y) => (pos.current.root = { x, y }))

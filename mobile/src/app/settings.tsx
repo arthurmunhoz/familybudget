@@ -17,6 +17,7 @@ import {
   StyleSheet,
   View,
   type LayoutChangeEvent,
+  type ScrollViewInstance,
 } from 'react-native'
 import { Toggle } from '@/components/Toggle'
 import { GameInvitesToggle } from '@/apps/games/GameInvitesToggle'
@@ -311,7 +312,7 @@ export default function Settings() {
   // button (?highlight=weather) and its invite banner (?highlight=invite).
   // Each target registers its own y via onLayout under the same key.
   const params = useLocalSearchParams<{ highlight?: string; pair?: string }>()
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   const [sectionY, setSectionY] = useState<Record<string, number>>({})
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const handledHighlight = useRef(false)

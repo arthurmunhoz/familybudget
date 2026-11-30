@@ -100,7 +100,7 @@ export function NoteViewer({
       const file = new File(Paths.cache, `recado-${Date.now()}.png`)
       if (file.exists) file.delete()
       file.create()
-      file.write(new Uint8Array(await res.arrayBuffer()))
+      await file.write(new Uint8Array(await res.arrayBuffer()))
       haptic('light')
       await sharing.shareAsync(file.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: t('notes.save') })
     } catch {

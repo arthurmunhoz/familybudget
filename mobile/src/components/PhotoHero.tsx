@@ -17,7 +17,7 @@
 // Controls over a photo can't use theme colours (the photo is any colour), so
 // they're white on translucent black, with gradient scrims behind the text.
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Animated, ScrollView, View, useWindowDimensions } from 'react-native'
+import { Animated, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
 import { Pressable } from '@/components/Pressable'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router, useIsFocused } from 'expo-router'
@@ -77,21 +77,27 @@ export function PhotoHero({ items, selectedId, onSelect, onPressItem, onAdd, add
   const { width } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const focused = useIsFocused()
-  const pager = useRef<ScrollView>(null)
+  const pager = useRef<ScrollViewInstance>(null)
 
   const index = Math.max(0, items.findIndex((p) => p.id === selectedId))
   const prev = index > 0 ? items[index - 1] : null
   const next = index < items.length - 1 ? items[index + 1] : null
   const item = items[index]
 
-  const height = collapse.interpolate({
+  // RN 0.88 types: Value and AnimatedInterpolation have incompatible `interpolate`
+  // generics, so the union isn't callable. An identity interpolation gives one type
+  // with the same values.
+  const progress: Animated.AnimatedInterpolation<number> =
+    collapse instanceof Animated.Value ? collapse.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }) : collapse
+
+  const height = progress.interpolate({
     inputRange: [0, 1],
     outputRange: [insets.top + HERO_OPEN, insets.top + HERO_SHUT],
     extrapolate: 'clamp',
   })
-  const nameSize = collapse.interpolate({ inputRange: [0, 1], outputRange: [32, 22], extrapolate: 'clamp' })
+  const nameSize = progress.interpolate({ inputRange: [0, 1], outputRange: [32, 22], extrapolate: 'clamp' })
   // Arrows fade as the hero shuts: at 104pt they'd crowd the name.
-  const arrowsOpacity = collapse.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.4, 0], extrapolate: 'clamp' })
+  const arrowsOpacity = progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.4, 0], extrapolate: 'clamp' })
 
   // Where the pager actually is (from onScroll), and the page an arrow tap is
   // gliding to. Both refs, not state: they change every frame of a scroll.

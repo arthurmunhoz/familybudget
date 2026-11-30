@@ -18,7 +18,7 @@
 // Rows inside a <Modal> render a nested sheet (SelectSheet / PickerSheet) in
 // their own tree, never as a sibling of the open modal (that fails on iOS).
 import { Children, isValidElement, useRef, useState, type ReactNode } from 'react'
-import { Modal, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native'
+import { Modal, ScrollView, StyleSheet, TextInput, View, type TextInputProps, type ViewInstance } from 'react-native'
 import { Check, ChevronRight, ChevronsUpDown, X, type LucideIcon } from 'lucide-react-native'
 
 import { Pressable } from '@/components/Pressable'
@@ -162,7 +162,7 @@ export function TextRow({
   const { c } = useTheme()
   const { t } = useI18n()
   const reveal = useRevealOnFocus()
-  const row = useRef<View>(null)
+  const row = useRef<ViewInstance>(null)
   return (
     <View ref={row}>
       <FormRow label={label} icon={icon}>
@@ -194,7 +194,7 @@ export function NoteRow({ label, placeholder, icon, ...input }: TextInputProps &
   const { c } = useTheme()
   const { t } = useI18n()
   const reveal = useRevealOnFocus()
-  const row = useRef<View>(null)
+  const row = useRef<ViewInstance>(null)
   return (
     <View ref={row} style={{ paddingHorizontal: sp.md, paddingTop: 12, paddingBottom: 10, gap: 4 }}>
       {icon ? (
@@ -422,7 +422,7 @@ export function NumberBox({
 }) {
   const { c } = useTheme()
   const reveal = useRevealOnFocus()
-  const box = useRef<View>(null)
+  const box = useRef<ViewInstance>(null)
   return (
     <View ref={box} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <TextInput

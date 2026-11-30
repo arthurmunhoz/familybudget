@@ -18,6 +18,8 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type ScrollViewInstance,
+  type TextInputInstance,
 } from 'react-native'
 import { router, usePathname } from 'expo-router'
 import { ArrowUp, CalendarDays, ChevronRight, Mic, PawPrint, RotateCcw, Sparkles } from 'lucide-react-native'
@@ -303,8 +305,8 @@ export function AskSheet({
   // 2026-11-17: a wrong add must be removable right there).
   const [past, setPast] = useState<Turn[]>([])
   const pastRef = useRef<Turn[]>([])
-  const inputRef = useRef<TextInput>(null)
-  const scrollRef = useRef<ScrollView>(null)
+  const inputRef = useRef<TextInputInstance>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   // The recogniser's callback is created before submit() exists; it reaches
   // the latest one through this ref (refreshed after every render).
   const submitRef = useRef<((q?: string, chain?: boolean) => Promise<void>) | null>(null)

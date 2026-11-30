@@ -6,7 +6,7 @@
 // all-day strip of a day creates an all-day event. In Week, tapping a day's
 // header opens that day.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent, type ScrollViewInstance } from 'react-native'
 
 import { Check } from 'lucide-react-native'
 
@@ -134,7 +134,7 @@ export function TimeGrid({
 
   // --- first scroll: an hour and a half before now on today, else just before
   //     the first event of the period, else 7:00 ---
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   const scrolled = useRef(false)
   const initialY = (() => {
     if (fitSpan) return Math.max(0, (fitSpan.from / 60) * H)

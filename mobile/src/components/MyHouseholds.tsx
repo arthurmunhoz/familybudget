@@ -9,7 +9,7 @@
 // The section hides itself until there is something to show: against a server
 // without migration 099 `my_households` doesn't exist and the list is empty.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Alert, Animated, Easing, Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, Animated, Easing, Modal, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native'
 import { Check, ChevronRight, Crown, House, KeyRound, LogOut, Plus, UserPlus, X } from 'lucide-react-native'
 import { router } from 'expo-router'
 
@@ -316,7 +316,7 @@ function Sheet({
 export function JoinHouseholdSheet({ onClose, onJoined }: { onClose: () => void; onJoined: () => void }) {
   const { t } = useI18n()
   const { c } = useTheme()
-  const inputRef = useRef<TextInput>(null)
+  const inputRef = useRef<TextInputInstance>(null)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<TKey | null>(null)
@@ -389,7 +389,7 @@ export function JoinHouseholdSheet({ onClose, onJoined }: { onClose: () => void;
 export function CreateHouseholdSheet({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { t } = useI18n()
   const { c } = useTheme()
-  const inputRef = useRef<TextInput>(null)
+  const inputRef = useRef<TextInputInstance>(null)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<TKey | null>(null)

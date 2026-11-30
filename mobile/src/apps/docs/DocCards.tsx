@@ -11,7 +11,7 @@
 //      so the card says "open to read it all"),
 //   4. a typed tile (category glyph).
 import { useMemo, useState } from 'react'
-import { FlatList, StyleSheet, useWindowDimensions, View, type ViewToken } from 'react-native'
+import { FlatList, StyleSheet, useWindowDimensions, View, type ListViewToken } from 'react-native'
 import { Image } from 'expo-image'
 import { ExternalLink, FileText, MoreHorizontal } from 'lucide-react-native'
 
@@ -51,7 +51,7 @@ export function DocCards({
   const pictureH = Math.min(cardW * 1.38, height * 0.58)
   const [index, setIndex] = useState(0)
   // FlatList wants ONE identity for this for its whole life.
-  const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+  const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems[0]
     if (first?.index != null) setIndex(first.index)
   })

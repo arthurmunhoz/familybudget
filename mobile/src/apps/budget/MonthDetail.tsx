@@ -3,7 +3,7 @@
 // and the entry list (grouped by day when sorting by date). The bottom bar adds
 // an entry or scans a receipt photo. RN port of budget/MonthDetail.tsx.
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
-import { Alert, ScrollView, StyleSheet, View } from 'react-native'
+import { Alert, ScrollView, StyleSheet, View, type ScrollViewInstance, type ViewInstance } from 'react-native'
 import { Pressable } from '@/components/Pressable'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
@@ -98,13 +98,13 @@ export default function MonthDetail({
   // check — no effect needed), so the ghost has a row to land on immediately.
   const [landing, setLanding] = useState<Landing | null>(null)
   const [pending, setPending] = useState<{ entry: Entry; base: Entry[] } | null>(null)
-  const hostRef = useRef<View>(null)
+  const hostRef = useRef<ViewInstance>(null)
   const hostOrigin = useRef({ x: 0, y: 0 })
-  const scrollRef = useRef<ScrollView>(null)
-  const scrollBoxRef = useRef<View>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const scrollBoxRef = useRef<ViewInstance>(null)
   const scrollY = useRef(0)
   const contentH = useRef(0)
-  const landingRowRef = useRef<View>(null)
+  const landingRowRef = useRef<ViewInstance>(null)
 
   // Cached (stale-while-revalidate) so the period renders instantly on return.
   const {
@@ -776,7 +776,7 @@ function EntryRow({
   onPress: () => void
   onLongPress: () => void
   /** Only the row a landing ghost is flying to — it gets measured. */
-  rowRef?: Ref<View>
+  rowRef?: Ref<ViewInstance>
   /** Invisible while the ghost is on its way (it reveals the row on landing). */
   hidden?: boolean
 }) {

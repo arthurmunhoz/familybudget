@@ -12,7 +12,7 @@
 // painting paper colour would also wipe the ruled lines.
 /* eslint-disable @typescript-eslint/no-require-imports -- lazily-loaded native module (see header) */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Animated, Easing, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
+import { ActivityIndicator, Alert, Animated, Easing, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Svg, { Line, Path } from 'react-native-svg'
@@ -166,7 +166,7 @@ export default function DrawNote({ initialTo }: { initialTo: string[] }) {
     strokesRef.current = next
     setStrokes(next)
   }, [])
-  const paperRef = useRef<View>(null)
+  const paperRef = useRef<ViewInstance>(null)
 
   const commit = useCallback(
     (next: Stroke[]) => {

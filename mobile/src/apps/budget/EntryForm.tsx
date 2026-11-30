@@ -20,7 +20,7 @@
 // Supports an `initial` prefill (e.g. a scanned receipt) and learns
 // label→category on save.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, StyleSheet, TextInput, View } from 'react-native'
+import { Alert, StyleSheet, TextInput, View, type ViewInstance } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import { Pressable } from '@/components/Pressable'
 import {
@@ -321,7 +321,7 @@ function NewCategoryRow({
   const { t } = useI18n()
   const { tint } = useLookTint()
   const reveal = useRevealOnFocus()
-  const row = useRef<View>(null)
+  const row = useRef<ViewInstance>(null)
   const canAdd = !busy && Boolean(name.trim())
   return (
     <View
@@ -585,7 +585,7 @@ export default function EntryForm({
   const { c } = useTheme()
   const { t } = useI18n()
   const reduceMotion = useReducedMotion()
-  const sheetRef = useRef<View>(null)
+  const sheetRef = useRef<ViewInstance>(null)
   // Set once a new entry is saved: the Modal is re-rendered with no slide-out
   // (the host's ghost takes over from the sheet's exact rect), THEN we hand off.
   const [leaving, setLeaving] = useState<EntryLanding | null>(null)

@@ -266,7 +266,7 @@ export async function exportFamily({
   const target = new File(Paths.cache, name)
   if (target.exists) target.delete()
   target.create()
-  target.write(makeZip(out))
+  await target.write(makeZip(out))
   return { uri: target.uri, name, files }
 }
 

@@ -13,7 +13,7 @@
 // + EXPO_PUBLIC_MAPBOX_TOKEN — see mobile/WHEREABOUTS-SETUP.md.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { router, useLocalSearchParams } from 'expo-router'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import * as Localization from 'expo-localization'
 import * as Location from 'expo-location'
@@ -344,7 +344,7 @@ export default function Whereabouts() {
   const rosterHeight = rosterHeightFor(rosterGap)
 
   const cameraRef = useRef<Camera>(null)
-  const rosterRef = useRef<ScrollView>(null)
+  const rosterRef = useRef<ScrollViewInstance>(null)
   /** A selection is waiting to be scrolled into view (see onExpandedLayout).
    *  A ref, not state, so it can't cause a render or fight a manual scroll. */
   const focusPending = useRef(false)

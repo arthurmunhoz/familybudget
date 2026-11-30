@@ -8,7 +8,7 @@
 // press opens the details sheet (rename / recategorise / REPLACE the file /
 // delete). Scanning and picking live in docPicker.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, ScrollView, StyleSheet, View } from 'react-native'
+import { Alert, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 import { Pressable } from '@/components/Pressable'
 import { RoofExamples } from '@/components/RoofExamples'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -63,7 +63,7 @@ export default function DocumentVault() {
   const [opening, setOpening] = useState<string | null>(null)
   // List (grouped rows) or one document at a time, large — per device.
   const [view, setView] = useState<'list' | 'cards'>('list')
-  const pageRef = useRef<ScrollView>(null)
+  const pageRef = useRef<ScrollViewInstance>(null)
   const pageH = useRef(0)
   /** Until when a card layout should still scroll it into view: the rows
    *  above settle a beat after the first layout (filters, counts). */

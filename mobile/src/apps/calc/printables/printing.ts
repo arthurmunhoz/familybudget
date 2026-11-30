@@ -15,7 +15,7 @@
 // the screen still renders and edits; print/save explain that an update is
 // needed.
 import type { RefObject } from 'react'
-import type { View } from 'react-native'
+import type { ViewInstance } from 'react-native'
 
 type ViewShot = typeof import('react-native-view-shot')
 type ExpoPrint = typeof import('expo-print')
@@ -58,7 +58,7 @@ export interface PrintSpec {
   caption: string
 }
 
-async function snapshot(ref: RefObject<View | null>, widthIn: number, heightIn: number, result: 'base64' | 'tmpfile') {
+async function snapshot(ref: RefObject<ViewInstance | null>, widthIn: number, heightIn: number, result: 'base64' | 'tmpfile') {
   const shot = loadViewShot()
   if (!shot || !ref.current) throw new NeedsUpdateError()
   return shot.captureRef(ref, {
@@ -72,7 +72,7 @@ async function snapshot(ref: RefObject<View | null>, widthIn: number, heightIn: 
 
 /** Open the system print dialog with `perPage` copies of the card at its real
  *  physical size, each inside a dashed cut guide. */
-export async function printCard(ref: RefObject<View | null>, spec: PrintSpec): Promise<void> {
+export async function printCard(ref: RefObject<ViewInstance | null>, spec: PrintSpec): Promise<void> {
   const print = loadPrint()
   if (!print) throw new NeedsUpdateError()
   const b64 = await snapshot(ref, spec.widthIn, spec.heightIn, 'base64')
@@ -82,7 +82,7 @@ export async function printCard(ref: RefObject<View | null>, spec: PrintSpec): P
 /** Snapshot the card to a PNG and open the share sheet (Save Image, AirDrop,
  *  Messages, Files…). */
 export async function shareCard(
-  ref: RefObject<View | null>,
+  ref: RefObject<ViewInstance | null>,
   spec: Pick<PrintSpec, 'widthIn' | 'heightIn'>,
   dialogTitle: string,
 ): Promise<void> {

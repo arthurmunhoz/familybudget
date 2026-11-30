@@ -9,7 +9,7 @@
 // tool's own pink gradient (it was the scheme's clay), the controls on a card
 // with the tool's tint for what's selected.
 import { useEffect, useRef, useState } from 'react'
-import { StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native'
+import { StyleSheet, TextInput, View, type LayoutChangeEvent, type TextInputInstance } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import { Check, Minus, Pencil, Plus, Tag } from 'lucide-react-native'
@@ -111,7 +111,7 @@ export function Discount() {
   // easy to get back to: tap ANYWHERE on the tag (or the pencil) to edit it,
   // the old value comes pre-selected so typing replaces it, and while editing
   // it's shown big and un-struck — the sale price keeps updating below.
-  const priceRef = useRef<TextInput>(null)
+  const priceRef = useRef<TextInputInstance>(null)
   const [editing, setEditing] = useState(false)
   const struck = hasDeal && !editing
   const strike = useSharedValue(0)
