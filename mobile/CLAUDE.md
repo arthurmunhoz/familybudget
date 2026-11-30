@@ -9,7 +9,9 @@ Architecture, systems, remaining setup, and the improvement backlog are in
 `DOCUMENTATION.md` (the official app doc) — read it.
 
 ## Stack
-- **Expo SDK 56 + expo-router** (file routes in `src/app/`), TypeScript, React 19.
+- **Expo SDK 58 + expo-router** (file routes in `src/app/`), TypeScript, React 19.3,
+  React Native 0.88. Upgraded from 56 on 2026-11-30 — see "Expo SDK 58 / Xcode 27"
+  at the end of this file before touching refs, swipe rows or `File.write`.
 - **Supabase** via `@/lib/supabase` (Keychain session via
   `@/lib/secureSessionStore` + url-polyfill, `flowType: 'pkce'`). RLS is
   the security boundary — NEVER filter `household_id` client-side for security;
@@ -2317,3 +2319,31 @@ and add a keep rule for anything it names.
   in Shell", and the widget lands on the Home screen INVISIBLE (still tappable,
   opens the app). Shipped that way in Play 1.6.0 (23); fixed in 24. A new
   widget file needs the directive too. Debug with `adb logcat | grep -i widget`.
+
+## Expo SDK 58 / Xcode 27 (upgraded 2026-11-30)
+- **Why it was forced:** Xcode 27 builds with the iOS 27 SDK, and an app linked
+  against it MUST adopt the UIScene life cycle or iOS 27 kills it at launch
+  (`EXC_BREAKPOINT` in `...NoSceneLifecycleAdoption`, right after the splash).
+  SDK 56 generated no scene manifest; SDK 58's prebuild writes
+  `ios/OneRoof/SceneDelegate.swift` + `UIApplicationSceneManifest`. Builds from
+  an older Xcode (26) didn't hit this, which is why the Mac mini never saw it.
+  SDK 56 also didn't compile on Xcode 27 at all (`expo-modules-jsi` 56.0.10
+  Swift error; pods with iOS < 15 deployment targets) — SDK 58 handles both.
+- **Component refs use instance types** (RN 0.88 strict TS API):
+  `useRef<ViewInstance>`, `useRef<ScrollViewInstance>`, `useRef<TextInputInstance>`,
+  `RefObject<ViewInstance | null>` — never `useRef<View>` (it now means the
+  component function, and `.measure`/`.scrollTo`/`.focus` stop type-checking).
+  Also: `ViewToken` → `ListViewToken`; `ListEmptyComponent` takes `undefined`,
+  not `null`; `AppState.currentState` and the color scheme can be null.
+- **Swipe rows: `ReanimatedSwipeable`** from
+  `react-native-gesture-handler/ReanimatedSwipeable` (Gesture Handler 3 removed
+  `Swipeable`), ref type `SwipeableMethods`. Same props as before.
+- **`File.write()` is async** (expo-file-system 58) — `await` it before sharing,
+  playing or reading the file; `writeSync()` is the old behaviour.
+- **Tests:** jest 30 + jest-expo 58. `react-test-renderer` is a direct
+  devDependency now (jest-expo stopped bringing it).
+- **npm:** the lockfile was regenerated during this upgrade (npm couldn't
+  resolve `@react-native-community/datetimepicker`'s optional
+  `react-native-windows` peer against the old tree). If `npm install` hits that
+  ERESOLVE again after a future bump, regenerating the lock works; don't reach
+  for `--legacy-peer-deps`.
