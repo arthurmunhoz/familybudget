@@ -37,6 +37,7 @@ import { GradientBox } from '@/components/home/GradientBox'
 import { useScreenCorner } from '@/hooks/useScreenCorner'
 import { useLinkParam } from '@/hooks/useLinkParam'
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
+import { SwipeActions } from '@/components/SwipeActions'
 import { memberColor } from '@/lib/calendar'
 
 import { DismissKeyboard, Loader, Txt } from '@/components/ui'
@@ -1363,17 +1364,19 @@ function SwipeToDelete({ label, onDelete, children }: { label: string; onDelete:
       friction={2}
       rightThreshold={40}
       overshootRight={false}
-      renderRightActions={() => (
-        <Pressable
-          onPress={() => {
-            ref.current?.close()
-            onDelete()
-          }}
-          accessibilityLabel={label}
-          style={[styles.swipeDelete, { backgroundColor: c.expense }]}
-        >
-          <Trash2 size={20} color="#fff" />
-        </Pressable>
+      renderRightActions={(progress) => (
+        <SwipeActions progress={progress}>
+          <Pressable
+            onPress={() => {
+              ref.current?.close()
+              onDelete()
+            }}
+            accessibilityLabel={label}
+            style={[styles.swipeDelete, { backgroundColor: c.expense }]}
+          >
+            <Trash2 size={20} color="#fff" />
+          </Pressable>
+        </SwipeActions>
       )}
     >
       {children}

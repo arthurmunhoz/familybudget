@@ -2337,7 +2337,11 @@ and add a keep rule for anything it names.
   not `null`; `AppState.currentState` and the color scheme can be null.
 - **Swipe rows: `ReanimatedSwipeable`** from
   `react-native-gesture-handler/ReanimatedSwipeable` (Gesture Handler 3 removed
-  `Swipeable`), ref type `SwipeableMethods`. Same props as before.
+  `Swipeable`), ref type `SwipeableMethods`. Same props as before. ALWAYS wrap
+  what `renderRightActions` returns in `<SwipeActions progress={progress}>`
+  (`@/components/SwipeActions`): ReanimatedSwipeable keeps the panel mounted
+  behind the row, and our glass rows are translucent, so an unwrapped red
+  Delete shows through every row at rest.
 - **`File.write()` is async** (expo-file-system 58) — `await` it before sharing,
   playing or reading the file; `writeSync()` is the old behaviour.
 - **Tests:** jest 30 + jest-expo 58. `react-test-renderer` is a direct

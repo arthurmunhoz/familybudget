@@ -7,6 +7,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
+import { SwipeActions } from '@/components/SwipeActions'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router, useFocusEffect } from 'expo-router'
 import {
@@ -816,27 +817,29 @@ function PeriodCard({
       friction={2}
       rightThreshold={40}
       overshootRight={false}
-      renderRightActions={() => (
-        <Pressable
-          onPress={() => {
-            swipeRef.current?.close()
-            onDelete()
-          }}
-          accessibilityLabel={t('months.deletePeriod')}
-          style={{
-            width: 92,
-            marginLeft: sp.sm,
-            borderRadius: radius.md,
-            backgroundColor: c.expense,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Trash2 size={20} color="#fff" />
-          <Txt style={{ color: '#fff', fontSize: 12, fontWeight: '700', marginTop: 2 }}>
-            {t('common.delete')}
-          </Txt>
-        </Pressable>
+      renderRightActions={(progress) => (
+        <SwipeActions progress={progress}>
+          <Pressable
+            onPress={() => {
+              swipeRef.current?.close()
+              onDelete()
+            }}
+            accessibilityLabel={t('months.deletePeriod')}
+            style={{
+              width: 92,
+              marginLeft: sp.sm,
+              borderRadius: radius.md,
+              backgroundColor: c.expense,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Trash2 size={20} color="#fff" />
+            <Txt style={{ color: '#fff', fontSize: 12, fontWeight: '700', marginTop: 2 }}>
+              {t('common.delete')}
+            </Txt>
+          </Pressable>
+        </SwipeActions>
       )}
     >
       {card}

@@ -17,6 +17,7 @@ import { Modal, ScrollView, StyleSheet, View } from 'react-native'
 import { Pressable } from '@/components/Pressable'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
+import { SwipeActions } from '@/components/SwipeActions'
 import Svg, { Circle } from 'react-native-svg'
 import { Check, ChevronLeft, ChevronRight, PawPrint, Pencil, Trash2, X, type LucideIcon } from 'lucide-react-native'
 
@@ -452,17 +453,19 @@ function HistoryRow({
       friction={2}
       rightThreshold={40}
       overshootRight={false}
-      renderRightActions={() => (
-        <Pressable
-          onPress={() => {
-            ref.current?.close()
-            onDelete()
-          }}
-          accessibilityLabel={t('common.delete')}
-          style={[s.swipeDelete, { backgroundColor: c.expense }]}
-        >
-          <Trash2 size={19} color="#fff" />
-        </Pressable>
+      renderRightActions={(progress) => (
+        <SwipeActions progress={progress}>
+          <Pressable
+            onPress={() => {
+              ref.current?.close()
+              onDelete()
+            }}
+            accessibilityLabel={t('common.delete')}
+            style={[s.swipeDelete, { backgroundColor: c.expense }]}
+          >
+            <Trash2 size={19} color="#fff" />
+          </Pressable>
+        </SwipeActions>
       )}
     >
       <Pressable
