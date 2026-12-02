@@ -18,7 +18,7 @@ import { MemberAvatar } from '@/apps/location/locationUi'
 import { useBottomGap } from '@/hooks/useBottomGap'
 import { useI18n } from '@/hooks/useI18n'
 import type { TKey } from '@/lib/i18n'
-import { HOUSEHOLD_COLOR, formatTime, memberColor } from '@/lib/calendar'
+import { HOUSEHOLD_COLOR, formatTime, lastDay, memberColor } from '@/lib/calendar'
 import type { CalendarEvent, Profile } from '@/lib/types'
 import { fonts, sp, useTheme } from '@/theme/theme'
 
@@ -79,7 +79,7 @@ export default function EventDetails({
     return new Date(y, m - 1, d).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })
   }
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-  const multiDay = event.end_date && event.end_date !== event.start_date
+  const multiDay = event.end_date && lastDay(event) !== event.start_date
   let when = cap(day(event.start_date))
   if (event.all_day) {
     when += multiDay ? ` – ${day(event.end_date)}` : ` · ${t('home.allDay')}`

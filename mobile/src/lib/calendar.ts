@@ -90,6 +90,26 @@ function nextRecurrence(iso: string, freq: EventRecurrence): string {
   }
 }
 
+/** A timed event that ends at exactly midnight on a later day (Google sends
+ *  "7 PM – 12 AM" as ending 00:00 the NEXT day). It ends AT the start of that
+ *  day, so it must not show on it — a 7 PM–midnight game on the 13th was drawn
+ *  on the 14th too. */
+export function endsAtMidnight(ev: Pick<CalendarEvent, 'all_day' | 'start_date' | 'end_date' | 'end_time'>): boolean {
+  return !ev.all_day && !!ev.end_time && ev.end_time.slice(0, 5) === '00:00' && ev.end_date > ev.start_date
+}
+
+/** The last day an event actually occupies (inclusive). */
+export function lastDay(ev: Pick<CalendarEvent, 'all_day' | 'start_date' | 'end_date' | 'end_time'>): string {
+  return endsAtMidnight(ev) ? addDays(ev.end_date, -1) : ev.end_date
+}
+
+/** HH:MM the event ends on its last day — '24:00' for one that ends at midnight,
+ *  so "has it ended?" string checks against the clock stay right. */
+export function endHM(ev: Pick<CalendarEvent, 'all_day' | 'start_date' | 'end_date' | 'end_time' | 'start_time'>): string | null {
+  if (endsAtMidnight(ev)) return '24:00'
+  return (ev.end_time ?? ev.start_time)?.slice(0, 5) ?? null
+}
+
 export interface Occurrence {
   event: CalendarEvent
   start: string // ISO date of this occurrence's first day
@@ -106,14 +126,15 @@ export function occurrencesInRange(
 ): Occurrence[] {
   const out: Occurrence[] = []
   for (const ev of events) {
-    const duration = Math.max(0, daysBetween(ev.start_date, ev.end_date))
+    const last = lastDay(ev)
+    const duration = Math.max(0, daysBetween(ev.start_date, last))
     // Earliest start that could still touch the window (multi-day events that
     // began before rangeStart but spill into it).
     const target = addDays(rangeStart, -duration)
 
     if (ev.recurrence === 'none') {
-      if (ev.start_date <= rangeEnd && ev.end_date >= rangeStart) {
-        out.push({ event: ev, start: ev.start_date, end: ev.end_date })
+      if (ev.start_date <= rangeEnd && last >= rangeStart) {
+        out.push({ event: ev, start: ev.start_date, end: last })
       }
       continue
     }

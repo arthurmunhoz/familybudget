@@ -11,7 +11,7 @@
 //   bars across the visible columns, packed into the fewest rows.
 //
 // Dates are ISO `YYYY-MM-DD` strings compared lexicographically, as everywhere.
-import type { Occurrence } from '@/lib/calendar'
+import { endsAtMidnight, type Occurrence } from '@/lib/calendar'
 
 /** Shortest drawn block, in minutes — a 5-minute event still needs a tappable,
  *  readable box, and the overlap test uses the drawn size so boxes never sit
@@ -50,7 +50,8 @@ export function timedBlocks(occs: Occurrence[], day: string, minMin: number = MI
     if (ev.all_day) continue
     if (occ.start > day || occ.end < day) continue
     const s = toMinutes(ev.start_time) ?? 0
-    let e = toMinutes(ev.end_time)
+    // Ending at midnight = the end of its last day, not minute 0 of it.
+    let e = endsAtMidnight(ev) ? 1440 : toMinutes(ev.end_time)
     const first = occ.start === day
     const last = occ.end === day
     let start = first ? s : 0

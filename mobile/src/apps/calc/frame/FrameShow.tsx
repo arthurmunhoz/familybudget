@@ -28,7 +28,7 @@ import { useI18n } from '@/hooks/useI18n'
 import { petsDue, type PetDue } from '@/lib/assistant'
 import { useAuth } from '@/lib/auth'
 import { nextBirthday } from '@/lib/birthday'
-import { addDays, compareOccurrences, formatTime, occurrencesInRange, type Occurrence } from '@/lib/calendar'
+import { addDays, compareOccurrences, endHM, formatTime, occurrencesInRange, type Occurrence } from '@/lib/calendar'
 import { supabase } from '@/lib/supabase'
 import type { CalendarEvent } from '@/lib/types'
 import { fonts, sp } from '@/theme/theme'
@@ -277,7 +277,7 @@ export function FrameShow() {
         if (o.start > today || o.end > today) return true
         const ev = o.event
         if (ev.all_day || !ev.start_time) return true
-        return (ev.end_time ?? ev.start_time).slice(0, 5) >= hhmm
+        return (endHM(ev) ?? '') >= hhmm
       })
       .sort((a, b) => (a.start !== b.start ? (a.start < b.start ? -1 : 1) : compareOccurrences(a, b)))
     return occ[0] ?? null

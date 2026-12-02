@@ -12,7 +12,7 @@ import { Check } from 'lucide-react-native'
 
 import { Txt } from '@/components/ui'
 import { useI18n } from '@/hooks/useI18n'
-import { eventColor, formatTime, KIND_EMOJI, type Occurrence } from '@/lib/calendar'
+import { endsAtMidnight, eventColor, formatTime, KIND_EMOJI, type Occurrence } from '@/lib/calendar'
 import type { CalendarEvent } from '@/lib/types'
 import { fonts, useTheme } from '@/theme/theme'
 import { allDayRows, layoutColumns, timedBlocks } from './calendarLayout'
@@ -332,7 +332,7 @@ export function TimeGrid({
                       // Day view: what's already over fades back with a
                       // "✓ Ended" note (owner, 2026-11-25 — same as the Home
                       // cards). The REAL end, not the drawn (min-height) one.
-                      const realEnd = b.occ.end > d ? 1440 : hm(ev.end_time ?? ev.start_time)
+                      const realEnd = b.occ.end > d || endsAtMidnight(ev) ? 1440 : hm(ev.end_time ?? ev.start_time)
                       const over = !multi && (d < today || (d === today && realEnd <= now))
                       return (
                         <View

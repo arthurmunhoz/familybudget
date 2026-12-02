@@ -33,6 +33,7 @@ import { supabase } from '../lib/supabase'
 import {
   KIND_EMOJI,
   compareOccurrences,
+  endHM,
   formatTime,
   memberColor,
   occurrencesByDay,
@@ -236,7 +237,7 @@ export default function TodaySection({
   const solo = profiles.length <= 1 || !me
   const isMine = (ev: CalendarEvent) => !ev.owner_email || ev.owner_email === me
   // What's over by now drops behind what's still ahead.
-  const ended = (ev: CalendarEvent) => !ev.all_day && (ev.end_time ?? ev.start_time ?? '99').slice(0, 5) <= nowHM
+  const ended = (ev: CalendarEvent) => !ev.all_day && (endHM(ev) ?? '99') <= nowHM
   const live = (ev: CalendarEvent) =>
     !ev.all_day && !!ev.start_time && ev.start_time.slice(0, 5) <= nowHM && !ended(ev)
   const aheadFirst = <T extends { event: CalendarEvent }>(list: T[]) => [
@@ -265,7 +266,7 @@ export default function TodaySection({
       const ev = o.event
       if (ev.all_day) return null
       const s0 = o.start === today ? (toMin(ev.start_time) ?? 0) : 0
-      let e0 = o.end === today ? toMin(ev.end_time) : 1440
+      let e0 = o.end === today ? toMin(endHM(ev)) : 1440
       if (e0 == null || e0 <= s0) e0 = Math.min(1440, s0 + 60)
       return { start: s0, end: e0 }
     }
