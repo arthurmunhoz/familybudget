@@ -6,12 +6,23 @@
 // Per connection we PUSH first, then PULL:
 //   PUSH  One Roof events the connecting user created (source='oneroof',
 //         created_by = user) → Google: create/update by google_event_id, and
-//         delete anything in calendar_deletions. Timed events use the calendar's
-//         time zone; simple recurrence maps to an RRULE.
+//         delete anything in calendar_deletions. Timed events are sent in the
+//         USER's time zone (see `time_zone` below); simple recurrence maps to an RRULE.
 //   PULL  Google events → calendar_events (source='google', owner_email = the
 //         connecting user so they show in that member's color), within a
 //         -30d..+180d window, pruning events removed from Google. Our own pushed
 //         events (and their recurring instances) are skipped to avoid echo.
+//
+// TIME ZONES: One Roof stores timed events as wall-clock time (start_date +
+// start_time, no offset) — "4 PM" means 4 PM where the person lives. Google
+// needs a zone to turn that into an instant. It used to be the Google
+// calendar's own setting, which is UTC on many accounts that never opened
+// Google Calendar on the web — so a 4 PM game showed at 11 AM in New York.
+// The app now sends its device zone as `time_zone` in the POST body; it is
+// stored in google_calendar_connections.time_zone and used for BOTH push and
+// pull (events.list `timeZone` makes Google render dateTimes in that zone).
+// The cron has no device, so it uses the stored zone; with none stored (old
+// clients) it falls back to the calendar's zone, as before.
 //
 // Env (Vercel): VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
 // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, CRON_SECRET.
@@ -37,6 +48,17 @@ type Conn = {
 }
 
 const MS_PER_DAY = 86_400_000
+
+/** A real IANA zone name, or null. */
+function validTz(v: unknown): string | null {
+  if (typeof v !== 'string' || !v || v.length > 64) return null
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: v })
+    return v
+  } catch {
+    return null
+  }
+}
 const API = 'https://www.googleapis.com/calendar/v3'
 const enc = encodeURIComponent
 
@@ -195,7 +217,13 @@ async function getAccessToken(db: any, conn: Conn, id: string, secret: string): 
   return j.access_token
 }
 
-async function listEvents(access: string, calendarId: string, timeMin: string, timeMax: string) {
+async function listEvents(
+  access: string,
+  calendarId: string,
+  timeMin: string,
+  timeMax: string,
+  zone: string | null,
+) {
   const items: any[] = []
   let pageToken: string | undefined
   let timeZone: string | null = null
@@ -207,6 +235,7 @@ async function listEvents(access: string, calendarId: string, timeMin: string, t
     u.searchParams.set('timeMax', timeMax)
     u.searchParams.set('maxResults', '2500')
     u.searchParams.set('showDeleted', 'false')
+    if (zone) u.searchParams.set('timeZone', zone)
     if (pageToken) u.searchParams.set('pageToken', pageToken)
     const r = await fetch(u.toString(), { headers: { Authorization: `Bearer ${access}` } })
     if (!r.ok) throw new Error(`events.list ${r.status}: ${await r.text()}`)
@@ -289,19 +318,32 @@ function pullChanged(cur: any, m: Mapped): boolean {
 
 // --- one connection ----------------------------------------------------------
 
-async function syncConnection(db: any, conn: Conn, clientId: string, clientSecret: string) {
+async function syncConnection(
+  db: any,
+  conn: Conn,
+  clientId: string,
+  clientSecret: string,
+  deviceTz: string | null,
+) {
   const winStart = addDaysISO(todayUTC(), -30)
   const winEnd = addDaysISO(todayUTC(), 180)
   const access = await getAccessToken(db, conn, clientId, clientSecret)
 
-  // Read Google's current state (also tells us the calendar's time zone).
+  // The user's zone (see TIME ZONES at the top): the device's on a signed-in
+  // call, else the stored one. Asking Google for that zone makes pulled
+  // dateTimes come back as the user's wall-clock time.
+  const userTz = deviceTz || validTz(conn.time_zone)
   const { items: rawItems, timeZone } = await listEvents(
     access,
     conn.calendar_id,
     `${winStart}T00:00:00Z`,
     `${winEnd}T23:59:59Z`,
+    userTz,
   )
-  const tz = timeZone || conn.time_zone
+  const tz = userTz || timeZone
+  // The zone changed (first call from a fixed client, or the user moved):
+  // events already in Google were placed with the old zone — re-send them.
+  const tzChanged = !!conn.time_zone && !!tz && tz !== conn.time_zone
 
   // ---- PUSH: One Roof → Google -------------------------------------------
   const { data: mine } = await db
@@ -315,6 +357,7 @@ async function syncConnection(db: any, conn: Conn, clientId: string, clientSecre
   let pushed = 0
   for (const ev of mine ?? []) {
     const needs =
+      tzChanged ||
       !ev.google_event_id ||
       !ev.synced_at ||
       (ev.updated_at && Date.parse(ev.updated_at) > Date.parse(ev.synced_at))
@@ -484,6 +527,8 @@ export default async function handler(req: any, res: any) {
   const cronSecret = process.env.CRON_SECRET
 
   let connections: Conn[] = []
+  // Only a signed-in call comes from a device; the cron never sends one.
+  let deviceTz: string | null = null
   // Unset secret still means "not the cron caller"; the compare is constant-time.
   if (cronSecret && secretEquals(authHeader, `Bearer ${cronSecret}`)) {
     const { data } = await db.from('google_calendar_connections').select('*')
@@ -497,6 +542,7 @@ export default async function handler(req: any, res: any) {
     if (!userRes.ok) return res.status(401).json({ error: 'Unauthorized' })
     const email = (await userRes.json())?.email
     if (!email) return res.status(401).json({ error: 'Unauthorized' })
+    deviceTz = validTz(req.body?.time_zone)
     const { data } = await db.from('google_calendar_connections').select('*').eq('user_email', email)
     connections = (data ?? []) as Conn[]
   }
@@ -526,7 +572,10 @@ export default async function handler(req: any, res: any) {
         results.push({ user: conn.user_email, skipped: 'not_plus' })
         continue
       }
-      results.push({ user: conn.user_email, ...(await syncConnection(db, conn, clientId, clientSecret)) })
+      results.push({
+        user: conn.user_email,
+        ...(await syncConnection(db, conn, clientId, clientSecret, deviceTz)),
+      })
     } catch (e: any) {
       await db
         .from('google_calendar_connections')

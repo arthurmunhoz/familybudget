@@ -8,6 +8,7 @@
 // and the `oneroof://auth-callback` redirect in Supabase (already configured).
 import * as WebBrowser from 'expo-web-browser'
 import { makeRedirectUri } from 'expo-auth-session'
+import { getCalendars } from 'expo-localization'
 
 import { NativeGoogleUnavailable, nativeGoogleAvailable, nativeGoogleCalendarCode } from './googleNative'
 import { supabase } from './supabase'
@@ -95,7 +96,17 @@ export async function connectGoogleCalendar(): Promise<boolean> {
 }
 
 export async function syncGoogleCalendar(): Promise<unknown> {
-  return authedPost('/api/google-calendar-sync')
+  // The device's zone: One Roof times are wall-clock, and the server needs to
+  // know whose wall clock (api/google-calendar-sync.ts, TIME ZONES).
+  return authedPost('/api/google-calendar-sync', { time_zone: deviceTimeZone() })
+}
+
+function deviceTimeZone(): string | undefined {
+  try {
+    return getCalendars()[0]?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
 }
 
 export async function getGoogleConnection(): Promise<GoogleConnection | null> {

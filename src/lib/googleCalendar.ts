@@ -82,7 +82,14 @@ export async function handleConnectRedirect(session: Session): Promise<boolean> 
 }
 
 export async function syncGoogleCalendar(): Promise<any> {
-  return authedPost('/api/google-calendar-sync')
+  // The browser's zone — see api/google-calendar-sync.ts, TIME ZONES.
+  let time_zone: string | undefined
+  try {
+    time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    time_zone = undefined
+  }
+  return authedPost('/api/google-calendar-sync', { time_zone })
 }
 
 export async function getGoogleConnection(): Promise<GoogleConnection | null> {
