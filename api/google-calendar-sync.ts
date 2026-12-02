@@ -107,7 +107,37 @@ function meetingUrlFrom(item: any): string | null {
   return video ? String(video.uri) : null
 }
 
-function mapFromGoogle(item: any): Mapped {
+/** A Google dateTime ("2026-12-08T18:00:00Z", "…T13:00:00-05:00") as the
+ *  wall-clock date + time in `zone`. Google does NOT reliably render dateTimes
+ *  in the events.list `timeZone`: an event keeps its own zone / offset (the
+ *  calendar's when it was made — UTC on many accounts), so slicing the string
+ *  read a 1 PM New York dentist as 6 PM. Convert the INSTANT instead. */
+function wallClock(dt: string, zone: string | null): { date: string; time: string } {
+  if (zone) {
+    const ms = Date.parse(dt)
+    if (!Number.isNaN(ms)) {
+      const parts = Object.fromEntries(
+        new Intl.DateTimeFormat('en-CA', {
+          timeZone: zone,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hourCycle: 'h23',
+        })
+          .formatToParts(new Date(ms))
+          .map((p) => [p.type, p.value]),
+      )
+      const hh = parts.hour === '24' ? '00' : parts.hour
+      return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${hh}:${parts.minute}:${parts.second}` }
+    }
+  }
+  return { date: dt.slice(0, 10), time: dt.slice(11, 19) }
+}
+
+function mapFromGoogle(item: any, zone: string | null): Mapped {
   const allDay = !!item.start?.date
   let start_date: string
   let end_date: string
@@ -118,12 +148,12 @@ function mapFromGoogle(item: any): Mapped {
     end_date = item.end?.date ? addDaysISO(item.end.date, -1) : start_date // end.date is exclusive
     if (end_date < start_date) end_date = start_date
   } else {
-    const sdt: string = item.start.dateTime
-    const edt: string | undefined = item.end?.dateTime
-    start_date = sdt.slice(0, 10)
-    start_time = sdt.slice(11, 19)
-    end_date = edt ? edt.slice(0, 10) : start_date
-    end_time = edt ? edt.slice(11, 19) : null
+    const s = wallClock(item.start.dateTime, zone)
+    const e = item.end?.dateTime ? wallClock(item.end.dateTime, zone) : null
+    start_date = s.date
+    start_time = s.time
+    end_date = e ? e.date : start_date
+    end_time = e ? e.time : null
   }
   return {
     google_event_id: item.id,
@@ -443,7 +473,7 @@ async function syncConnection(
           (ownIds.has(it.recurringEventId) || deletedGids.has(it.recurringEventId))
         ),
     )
-    .map(mapFromGoogle)
+    .map((it) => mapFromGoogle(it, tz))
   const pulledIds = new Set(mapped.map((m) => m.google_event_id))
 
   const { data: existing } = await db
@@ -494,6 +524,8 @@ async function syncConnection(
     .eq('user_email', conn.user_email)
 
   return {
+    tz,
+    deviceTz: !!deviceTz,
     pushed,
     pushedEdits,
     refusedEdits,
