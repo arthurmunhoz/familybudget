@@ -483,8 +483,12 @@ and default to all-day + yearly + household-owned. `src/lib/calendar.ts` holds
   must include the app origin with `/**` so the `/calendar` redirect is allowed.
 - KNOWN v1 limits: only the `primary` Google calendar (no secondary/shared
   calendars yet); pulled recurring events arrive as expanded instances; `UNTIL`
-  on pushed recurrence is date-granular; no Vercel cron yet (freshness via
-  on-open auto-sync + sync-after-edit + manual "Sync now").
+  on pushed recurrence is date-granular.
+- **Cron every 5 min (2026-12-03, Vercel Pro)**: `vercel.json` runs
+  `/api/google-calendar-sync` for EVERY connection, so a member's Google edits
+  land without their phone opening the app. It uses each connection's stored
+  `time_zone`; connections with none are skipped (`no_tz`) until the app syncs
+  once — never let the cron fall back to the calendar's zone and save it.
 
 **Offline (`src/lib/offline.ts`)**: the shopping list works with no connection.
 `loadLocal`/`saveLocal` are durable (localStorage) JSON helpers; the shopping
@@ -637,7 +641,8 @@ here too:
     --module esnext --moduleResolution bundler --target es2022 --strict \
     --types node api/<file>.ts
   ```
-- **Vercel Hobby allows at most 12 Serverless Functions** and `api/` is AT 12 —
+- **(Written for Hobby; the project is on Vercel Pro since 2026-12-03 — check
+  the current Pro limit before relying on this.) Vercel Hobby allows at most 12 Serverless Functions** and `api/` is AT 12 —
   adding a 13th file fails the deploy outright. To add an endpoint, either fold
   it into a related function behind an `?action=` switch (see `api/widget.ts`,
   `api/apple.ts`) or upgrade the plan. When merging, the old public URL MUST be

@@ -21,8 +21,8 @@
 // The app now sends its device zone as `time_zone` in the POST body; it is
 // stored in google_calendar_connections.time_zone and used for BOTH push and
 // pull (events.list `timeZone` makes Google render dateTimes in that zone).
-// The cron has no device, so it uses the stored zone; with none stored (old
-// clients) it falls back to the calendar's zone, as before.
+// The cron (every 5 min, vercel.json) has no device, so it uses the stored
+// zone; a connection with none stored is SKIPPED by the cron until the app syncs.
 //
 // Env (Vercel): VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
 // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, CRON_SECRET.
@@ -602,6 +602,13 @@ export default async function handler(req: any, res: any) {
           .update({ last_error: 'NOT_PLUS' })
           .eq('user_email', conn.user_email)
         results.push({ user: conn.user_email, skipped: 'not_plus' })
+        continue
+      }
+      // The cron has no device zone. Without a stored one it would fall back
+      // to the Google calendar's zone (often UTC) and then SAVE it — the 4 PM →
+      // 11 AM bug. Wait for the member's phone to sync once and store its zone.
+      if (!deviceTz && !validTz(conn.time_zone)) {
+        results.push({ user: conn.user_email, skipped: 'no_tz' })
         continue
       }
       results.push({
