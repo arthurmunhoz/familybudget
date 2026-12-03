@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
-import { Crown, RefreshCw, Share2, X } from "lucide-react-native";
+import { Crown, House, Pencil, RefreshCw, Share2, UserRound, X } from "lucide-react-native";
 
 import { Pressable } from "@/components/Pressable";
 import { Card, Txt } from "@/components/ui";
@@ -24,7 +24,9 @@ import { useAuth } from "@/lib/auth";
 import { MEMBER_LIMIT_PLUS, memberLimit, usePlus } from "@/lib/plus";
 import { supabase } from "@/lib/supabase";
 import { fonts, radius, sp, useTheme } from "@/theme/theme";
-import { FamilySwitcher } from "./MyHouseholds";
+import { FamilySwitcher, NameSheet } from "./MyHouseholds";
+import { renameHousehold } from "@/lib/households";
+import { APP_GRADIENT } from "@/components/home/palette";
 
 interface Member {
   email: string;
@@ -44,6 +46,8 @@ export function FamilySection({ highlight = false }: { highlight?: boolean }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [code, setCode] = useState<string | null>(null);
   const [rotating, setRotating] = useState(false);
+  // Which name is being edited: the family's (owner) or your own.
+  const [editing, setEditing] = useState<"family" | "me" | null>(null);
 
   const load = useCallback(async () => {
     if (!hid) return;
@@ -174,6 +178,28 @@ export function FamilySection({ highlight = false }: { highlight?: boolean }) {
     );
   }
 
+  async function saveFamilyName(n: string) {
+    if (!hid) return;
+    try {
+      await renameHousehold(hid, n);
+    } catch {
+      throw new Error(t("household.renameFamilyError"));
+    }
+    setName(n);
+    setEditing(null);
+  }
+
+  // display_name lives on allowed_users (mirrored to every membership); members
+  // can't write it, so it goes through set_display_name (057). refreshProfile
+  // re-reads the members list too, so Family, Nudges and Home show it at once.
+  async function saveMyName(n: string) {
+    const { error } = await supabase.rpc("set_display_name", { p_name: n });
+    if (error) throw new Error(t("household.yourNameError"));
+    await refreshProfile();
+    setEditing(null);
+    void load();
+  }
+
   const title = name ?? t("household.title");
   const meta = t("household.memberCount", {
     count: members.length,
@@ -195,17 +221,34 @@ export function FamilySection({ highlight = false }: { highlight?: boolean }) {
       >
         {/* the active family: name big, how full it is under it */}
         <View style={s.head}>
-          <Txt
-            numberOfLines={1}
-            style={{
-              fontFamily: fonts.display,
-              fontSize: 24,
-              lineHeight: 30,
-              color: c.text,
-            }}
-          >
-            {title}
-          </Txt>
+          <View style={s.nameRow}>
+            <Txt
+              numberOfLines={1}
+              style={{
+                fontFamily: fonts.display,
+                fontSize: 24,
+                lineHeight: 30,
+                color: c.text,
+                flexShrink: 1,
+              }}
+            >
+              {title}
+            </Txt>
+            {isOwner && name ? (
+              <Pressable
+                onPress={() => setEditing("family")}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={t("household.renameFamily")}
+                style={({ pressed }) => [
+                  s.remove,
+                  { backgroundColor: c.surface2, opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <Pencil size={14} color={c.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
           <Txt variant="faint" numberOfLines={1} style={{ fontSize: 13.5 }}>
             {meta}
           </Txt>
@@ -227,7 +270,19 @@ export function FamilySection({ highlight = false }: { highlight?: boolean }) {
               ]}
             >
               <Initials name={m.display_name} />
-              <View style={{ flex: 1, minWidth: 0 }}>
+              <Pressable
+                onPress={m.email === me ? () => setEditing("me") : undefined}
+                disabled={m.email !== me}
+                accessibilityRole={m.email === me ? "button" : undefined}
+                accessibilityLabel={
+                  m.email === me ? t("household.editYourName") : undefined
+                }
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minWidth: 0,
+                  opacity: pressed ? 0.6 : 1,
+                })}
+              >
                 <Txt
                   numberOfLines={1}
                   style={{ fontFamily: fonts.semibold, color: c.text }}
@@ -240,9 +295,9 @@ export function FamilySection({ highlight = false }: { highlight?: boolean }) {
                   ) : null}
                 </Txt>
                 <Txt variant="faint" style={{ fontSize: 12 }} numberOfLines={1}>
-                  {m.email}
+                  {m.email === me ? t("household.tapToEditName") : m.email}
                 </Txt>
-              </View>
+              </Pressable>
               {m.role === "owner" ? (
                 <View style={[s.ownerTag, { backgroundColor: c.accentSoft }]}>
                   <Crown size={12} color={c.accent} />
@@ -408,6 +463,31 @@ export function FamilySection({ highlight = false }: { highlight?: boolean }) {
         {/* other families (switch), "Add another family", leave */}
         <FamilySwitcher />
       </Card>
+
+      {editing === "family" && name ? (
+        <NameSheet
+          icon={<House size={24} color="#fff" />}
+          fieldIcon={<House size={18} color={APP_GRADIENT.family[1]} />}
+          title={t("household.renameFamily")}
+          hint={t("household.renameFamilyHint")}
+          initial={name}
+          placeholder={t("households.namePlaceholder")}
+          onClose={() => setEditing(null)}
+          onSave={saveFamilyName}
+        />
+      ) : null}
+      {editing === "me" && profile ? (
+        <NameSheet
+          icon={<UserRound size={24} color="#fff" />}
+          fieldIcon={<UserRound size={18} color={APP_GRADIENT.family[1]} />}
+          title={t("household.yourName")}
+          hint={t("household.yourNameHint")}
+          initial={profile.display_name ?? ""}
+          placeholder={t("household.yourName")}
+          onClose={() => setEditing(null)}
+          onSave={saveMyName}
+        />
+      ) : null}
     </View>
   );
 }
@@ -448,6 +528,11 @@ const s = StyleSheet.create({
     letterSpacing: 1.1,
     textTransform: "uppercase",
     paddingHorizontal: 2,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp.sm,
   },
   head: {
     paddingHorizontal: sp.md,

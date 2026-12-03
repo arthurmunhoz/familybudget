@@ -452,6 +452,94 @@ export function CreateHouseholdSheet({ onClose, onCreated }: { onClose: () => vo
   )
 }
 
+/** Edit one name — the family's (owner) or your own. Same chrome as Create:
+ *  the field starts filled, Save stays off until it actually changes. */
+export function NameSheet({
+  icon,
+  fieldIcon,
+  title,
+  hint,
+  initial,
+  placeholder,
+  onClose,
+  onSave,
+}: {
+  icon: ReactNode
+  fieldIcon: ReactNode
+  title: string
+  hint: string
+  initial: string
+  placeholder: string
+  onClose: () => void
+  /** Resolves when saved; rejects with the error text to show. */
+  onSave: (name: string) => Promise<void>
+}) {
+  const { c } = useTheme()
+  const { t } = useI18n()
+  const inputRef = useRef<TextInputInstance>(null)
+  const [name, setName] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const n = name.trim()
+  const canSave = !!n && n !== initial.trim() && !busy
+
+  async function submit() {
+    if (!canSave) return
+    setBusy(true)
+    setErr(null)
+    try {
+      await onSave(n)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Sheet
+      icon={icon}
+      colors={FAMILY}
+      title={title}
+      hint={hint}
+      onClose={onClose}
+      onShow={() => inputRef.current?.focus()}
+      footer={
+        <TintButton
+          tint={FAMILY[1]}
+          colors={FAMILY}
+          title={t('common.save')}
+          icon={busy ? <ActivityIndicator size="small" color="#fff" /> : null}
+          onPress={() => void submit()}
+          disabled={!canSave}
+        />
+      }
+    >
+      <View style={[s.capsule, { backgroundColor: c.surface, borderColor: err ? c.expense : c.border }]}>
+        {fieldIcon}
+        <TextInput
+          ref={inputRef}
+          value={name}
+          onChangeText={(v) => {
+            setName(v)
+            setErr(null)
+          }}
+          placeholder={placeholder}
+          placeholderTextColor={c.textFaint}
+          autoFocus
+          selectTextOnFocus
+          autoCapitalize="words"
+          maxLength={40}
+          returnKeyType="done"
+          onSubmitEditing={() => void submit()}
+          style={{ flex: 1, fontSize: 18, fontFamily: fonts.semibold, color: c.text, paddingVertical: 0 }}
+        />
+      </View>
+      {err ? <Txt style={{ color: c.expense, fontSize: 14 }}>{err}</Txt> : null}
+    </Sheet>
+  )
+}
+
 /** The only owner leaving a family that still has members: pick who takes over. */
 function HandOverSheet({
   household,

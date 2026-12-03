@@ -64,6 +64,18 @@ export async function createHousehold(name: string): Promise<void> {
   await changed()
 }
 
+/** Rename a household. Only its OWNER may (RLS + the name/backdrop_path column
+ *  grant, migration 111); for anyone else RLS matches no row, so we ask for the
+ *  row back and treat "none" as refused instead of a silent success. */
+export async function renameHousehold(id: string, name: string): Promise<void> {
+  const n = name.trim().slice(0, 40)
+  if (!n) throw new Error('name required')
+  const { data, error } = await supabase.from('households').update({ name: n }).eq('id', id).select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('not owner')
+  await changed()
+}
+
 /** Leave a household. An only owner of a household that has other members
  *  must name `newOwner`; leaving a household you're alone in deletes it. */
 export async function leaveHousehold(id: string, newOwner?: string): Promise<void> {
