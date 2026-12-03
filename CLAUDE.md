@@ -465,7 +465,11 @@ and default to all-day + yearly + household-owned. `src/lib/calendar.ts` holds
   `owner_email` = the connecting user so they show in that member's color),
   prunes events removed from Google within the window. Callable by Vercel Cron
   (`CRON_SECRET`) or a signed-in user (JWT — the "Sync now" button). The Calendar
-  screen also auto-syncs on open if the last sync is >10 min old.
+  screen also auto-syncs on open if the last sync is >10 min old (web). The
+  native app pulls Google AND Apple on Home/Calendar focus and on return from
+  the background, throttled to once per 2 min app-wide
+  (`mobile/src/lib/calendarRefresh.ts` `useExternalCalendarRefresh`); each
+  device only syncs its own user's connections.
 - Push (One Roof → Google): the same function first pushes events the connecting
   user created (`source='oneroof'`, `created_by` = user) — `events.insert` for new,
   `events.patch` when `updated_at > synced_at`, and deletes anything tombstoned in

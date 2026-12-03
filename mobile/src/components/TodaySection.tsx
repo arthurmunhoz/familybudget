@@ -48,6 +48,7 @@ import { useHomeWeather, weatherIcon, type WeatherAlertKind } from '../lib/weath
 import { WeatherScene } from './home/WeatherScene'
 import { sceneFor } from './home/sceneKind'
 import { syncTodayConfig, syncTodayWidget, type TodayWidgetItem } from '../lib/widget'
+import { useExternalCalendarRefresh } from '../lib/calendarRefresh'
 import type { TKey } from '../lib/i18n'
 import { fonts, sp, useTheme } from '../theme/theme'
 
@@ -177,6 +178,10 @@ export default function TodaySection({
   // forecast comes from useHomeWeather, which caches by hand and has no such
   // hook, so reopening the app showed the temperature it fetched last session.
   useRevalidateOnForeground(reloadWeather)
+
+  // Pull the linked Google / Apple calendars too (throttled), so a meeting
+  // moved there on another device doesn't keep showing at its old time here.
+  useExternalCalendarRefresh(revalidate)
 
   const petById = useMemo(
     () => Object.fromEntries(data.pets.map((p) => [p.id, p])) as Record<string, PetLite>,

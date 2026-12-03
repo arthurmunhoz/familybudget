@@ -49,7 +49,8 @@ import { channelName } from '@/lib/realtime'
 import type { CalendarEvent } from '@/lib/types'
 import { fonts, radius, sp, useTheme } from '@/theme/theme'
 import { getGoogleConnection, syncGoogleCalendar } from '@/lib/googleCalendar'
-import { deleteAppleEvent, getAppleConnection, isAppleCalendarAvailable, syncAppleCalendar } from '@/lib/appleCalendar'
+import { deleteAppleEvent, getAppleConnection, isAppleCalendarAvailable } from '@/lib/appleCalendar'
+import { useExternalCalendarRefresh } from '@/lib/calendarRefresh'
 import EventForm, { type EventDraft } from './EventForm'
 import EventDetails from './EventDetails'
 import { GoogleIcon } from './GoogleIcon'
@@ -158,28 +159,23 @@ export default function Calendar() {
     }, [load]),
   )
 
-  // Apple Calendar is on-device (EventKit). Color the header button, and when
-  // linked, sync on open so pulled device events stay fresh, then refresh.
+  // Apple Calendar is on-device (EventKit): color the header button.
   const [appleConnected, setAppleConnected] = useState(false)
   useFocusEffect(
     useCallback(() => {
       let active = true
       getAppleConnection().then((v) => {
-        if (!active) return
-        setAppleConnected(!!v)
-        if (v) {
-          syncAppleCalendar()
-            .then(() => {
-              if (active) load()
-            })
-            .catch(() => {})
-        }
+        if (active) setAppleConnected(!!v)
       })
       return () => {
         active = false
       }
-    }, [load]),
+    }, []),
   )
+
+  // Pull the linked Google / Apple calendars on open and on return to the app
+  // (throttled, lib/calendarRefresh), so an event moved there shows its new time.
+  useExternalCalendarRefresh(load)
 
   // `?date=YYYY-MM-DD` opens on that day (the assistant's "Open in Calendar"
   // for "what's on tomorrow" landed on today, 2026-11) — in the Day view.
