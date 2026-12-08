@@ -1,0 +1,36 @@
+# Legendas dos posts (Facebook, PT-BR) — uma por arte em out/
+
+## lists.png
+🛒 A lista do mercado na mão de todo mundo.
+
+Alguém adicionou leite em casa? Quem está no mercado vê na hora. E dá para separar os itens por loja.
+
+Baixe o One Roof 👉 https://getoneroof.app/pt/
+
+## calendar.png
+📅 A semana de todos num lugar só.
+
+Escola, trabalho, consulta, aniversário: a agenda da família fica no celular de todo mundo e sincroniza nos dois sentidos com o Google Agenda e o Calendário da Apple.
+
+Baixe o One Roof 👉 https://getoneroof.app/pt/
+
+## money.png
+💰 Veja para onde vai o dinheiro da casa.
+
+Crie orçamentos compartilhados, acompanhe o que entrou e o que saiu em cada mês e olhe os meses anteriores. Tire foto do recibo e ele vira lançamento.
+
+Baixe o One Roof 👉 https://getoneroof.app/pt/
+
+## pets.png
+🐾 Ração, remédio e vacina em dia.
+
+Marcou que deu a comida? Aparece para a família toda, e ninguém precisa perguntar "já deu comida pras cachorras?". O app guarda o histórico de consultas e lembra da próxima vacina.
+
+Baixe o One Roof 👉 https://getoneroof.app/pt/
+
+## roof.png
+✨ Peça pro Roof e pronto.
+
+O Roof é o assistente do One Roof. Fale ou digite do seu jeito, tipo "coloca café e pão na lista do mercado" ou "muda o dentista pra segunda", e ele faz.
+
+Baixe o One Roof 👉 https://getoneroof.app/pt/
