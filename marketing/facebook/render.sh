@@ -10,7 +10,7 @@ root="$(cd "$here/../.." && pwd)"
 v4="$root/mobile/store/app-store-v4"
 gf="$root/mobile/node_modules/@expo-google-fonts"
 chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-ARTS=("$@"); [ ${#ARTS[@]} -gt 0 ] || ARTS=(hero lists calendar money pets roof cover)
+ARTS=("$@"); [ ${#ARTS[@]} -gt 0 ] || ARTS=(hero lists calendar money pets roof casa games utilities cover)
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 cp "$here/fb.html" "$tmp/"
 mkdir -p "$tmp/fonts" "$tmp/assets" "$here/out"

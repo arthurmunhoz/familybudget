@@ -36,6 +36,9 @@ h1 mark { color:inherit; background:linear-gradient(transparent 60%, var(--hl) 6
 .stores { position:absolute; top:28px; right:26px; z-index:6; font:600 13px 'Hanken'; color:#241F1B;
   padding:9px 14px; border-radius:999px; background:rgba(255,255,255,.92); box-shadow:0 10px 24px -8px rgba(70,35,15,.3); }
 
+.tablet { position:absolute; left:50%; top:345px; width:500px; transform:translateX(-50%); border-radius:26px; padding:12px;
+  background:linear-gradient(145deg,#3a3633,#141211 40%,#26221f); box-shadow:0 0 0 1.5px #5b5550 inset, 0 30px 60px -16px rgba(60,30,10,.45); z-index:2; }
+.tablet .screen { border-radius:14px; aspect-ratio:2880/1800; }
 /* cover 820x462 (@2x = 1640x924, 16:9). Mobile shows ALL of it, with the status bar
    and the back/edit/search icons over the top ~45% and the avatar over the bottom-left;
    desktop shows only the middle band y 75..387. So the words live at x 400..790, y 225..380. */
@@ -68,6 +71,15 @@ const ARTS = {
   roof:     { shot:'roof', eyebrow:'Conheça o Roof', title:'Peça pro *Roof* e pronto',
               sub:'Fale ou digite do seu jeito: “coloca café e pão na lista do mercado”.',
               base:'#F2F0FD', blobs:['#C9C2FF','#B5F0E4','#E4DCFF'], accent:'#6A4FE0', hl:'rgba(139,108,255,.42)' },
+  casa:     { shot:'casa-web', device:'tablet', eyebrow:'Modo Casa', title:'Qualquer aparelho vira *a central da casa*',
+              sub:'Um tablet, notebook ou TV com navegador mostra a agenda, as listas e os pets da família. Sem instalar nada.',
+              base:'#FBF0EA', blobs:['#FFC7A8','#E9C9B8','#FFD9C2'], accent:'#B8572F', hl:'rgba(230,130,90,.45)' },
+  games:    { shot:'games', eyebrow:'Jogos em família', title:'Noite de jogos, *em cada celular*',
+              sub:'Forca, batalha naval, quiz e bingo, cada um jogando no seu celular.',
+              base:'#FDF0F0', blobs:['#FFB8A8','#B9D8FF','#FFC9DD'], accent:'#D9455F', hl:'rgba(255,120,140,.42)' },
+  utilities:{ shot:'utilities', eyebrow:'Utilidades', title:'Ferramentas pro *dia a dia da casa*',
+              sub:'Divida a conta (até por item, pela foto), compare o preço por quantidade e calcule descontos.',
+              base:'#EDF8F7', blobs:['#B4EAE5','#C8E2FF','#CFF1EE'], accent:'#1F8C8E', hl:'rgba(90,209,200,.5)' },
   cover:    { shot:'hero', title:'O app para organizar *a família*',
               sub:'Agenda, listas, dinheiro e pets, em todos os celulares da casa.',
               base:'#FBF1E8', blobs:['#FFC489','#FF9C80','#FFD98C'], accent:'#D2582F', hl:'rgba(255,156,128,.55)' },
@@ -89,7 +101,7 @@ if (id === 'cover') {
   h = A.blobs.map((c,i)=>`<div class="blob" style="left:${B[i].l}px;top:${B[i].t}px;width:${B[i].s}px;height:${B[i].s}px;background:${c}"></div>`).join('')
   h += `<div class="brand"><i></i>One Roof</div>`
   h += `<div class="copy"><span class="eyebrow">${A.eyebrow}</span><h1>${mark(A.title)}</h1><p class="sub">${A.sub}</p></div>`
-  h += phone(A.shot) + `<div class="stores">App Store · Google Play</div>`
+  h += (A.device === 'tablet' ? `<div class="tablet"><div class="screen"><img src="shots/${A.shot}.png"></div></div>` : phone(A.shot)) + `<div class="stores">App Store · Google Play</div>`
 }
 st.innerHTML = h
 </script></body></html>

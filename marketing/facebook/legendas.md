@@ -34,3 +34,24 @@ Baixe o One Roof 👉 https://getoneroof.app/pt/
 O Roof é o assistente do One Roof. Fale ou digite do seu jeito, tipo "coloca café e pão na lista do mercado" ou "muda o dentista pra segunda", e ele faz.
 
 Baixe o One Roof 👉 https://getoneroof.app/pt/
+
+## casa.png
+📺 Qualquer aparelho vira a central da casa.
+
+Com o Modo Casa, aquele tablet parado, um notebook ou a TV com navegador mostram a agenda, as listas e os pets da família, sempre atualizados. É só abrir o site e parear com o celular, sem instalar nada. E o dinheiro fica protegido por PIN.
+
+Baixe o One Roof 👉 https://getoneroof.app/pt/
+
+## games.png
+🎲 Noite de jogos, em cada celular.
+
+Forca, batalha naval, quiz de perguntas e bingo, dentro do One Roof. Cada um joga no seu celular. E dá para mandar uma forca para alguém da família adivinhar.
+
+Baixe o One Roof 👉 https://getoneroof.app/pt/
+
+## utilities.png
+🧰 Ferramentas pro dia a dia da casa.
+
+Divida a conta do restaurante igualmente ou por item, tirando foto da conta. Descubra qual embalagem sai mais em conta e calcule o preço com desconto. E ainda tem porta-retrato e etiqueta de bagagem para imprimir.
+
+Baixe o One Roof 👉 https://getoneroof.app/pt/
