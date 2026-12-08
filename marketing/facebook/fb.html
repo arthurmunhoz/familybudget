@@ -1,0 +1,93 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!--
+  Facebook art, PT-BR. Same visual language as the App Store v4 set
+  (mobile/store/app-store-v4): warm wash, Nunito headline with a highlighter,
+  a real PT capture in a phone cropped by the canvas edge.
+  fb.html?art=<id>   feed posts are 540x675 CSS (rendered @2x = 1080x1350),
+                     the cover is 820x312 (@2x = 1640x624).
+  Copy must trace to marketing/fact-sheet.md. Render: render.sh.
+-->
+<style>
+@font-face { font-family:'Nunito'; src:url('fonts/nunito-800.ttf'); font-weight:800; }
+@font-face { font-family:'Hanken'; src:url('fonts/hanken-400.ttf'); font-weight:400; }
+@font-face { font-family:'Hanken'; src:url('fonts/hanken-600.ttf'); font-weight:600; }
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Hanken', sans-serif; color:#241F1B; -webkit-font-smoothing:antialiased; }
+.stage { position:relative; width:540px; height:675px; overflow:hidden; background:var(--base); }
+.blob { position:absolute; border-radius:50%; filter:blur(60px); opacity:.75; }
+.brand { position:absolute; top:26px; left:28px; display:flex; align-items:center; gap:10px; z-index:5;
+  font:800 19px 'Nunito'; letter-spacing:-.2px; }
+.brand i { width:34px; height:34px; border-radius:9px; background:url('assets/icon.png') center/cover;
+  box-shadow:0 4px 10px rgba(70,35,15,.18); }
+.copy { position:absolute; top:84px; left:30px; right:30px; text-align:center; z-index:5; }
+.eyebrow { display:inline-block; font:600 13px/1 'Hanken'; letter-spacing:2.4px; text-transform:uppercase;
+  color:var(--accent); padding:8px 14px; border-radius:999px; background:rgba(255,255,255,.7); }
+h1 { margin-top:16px; font:800 44px/1.06 'Nunito'; letter-spacing:-1px; text-wrap:balance; }
+h1 mark { color:inherit; background:linear-gradient(transparent 60%, var(--hl) 60%, var(--hl) 90%, transparent 90%);
+  padding:0 3px; margin:0 -3px; }
+.sub { margin:12px auto 0; max-width:440px; font:400 19px/1.35 'Hanken'; color:#5E554D; text-wrap:balance; }
+.phone { position:absolute; left:50%; top:330px; width:330px; transform:translateX(-50%);
+  border-radius:52px; padding:8px; background:linear-gradient(145deg,#3a3633,#141211 40%,#26221f);
+  box-shadow:0 0 0 1.5px #5b5550 inset, 0 30px 60px -16px rgba(60,30,10,.45); z-index:2; }
+.screen { position:relative; border-radius:44px; overflow:hidden; aspect-ratio:1320/2868; }
+.screen img { display:block; width:100%; height:100%; object-fit:cover; }
+.island { position:absolute; top:11px; left:50%; transform:translateX(-50%); width:78px; height:23px; border-radius:12px; background:#000; z-index:3; }
+.stores { position:absolute; top:28px; right:26px; z-index:6; font:600 13px 'Hanken'; color:#241F1B;
+  padding:9px 14px; border-radius:999px; background:rgba(255,255,255,.92); box-shadow:0 10px 24px -8px rgba(70,35,15,.3); }
+
+/* cover 820x312: avatar sits over the bottom-left, so the left-bottom stays quiet */
+.cover { width:820px; height:312px; }
+.cover .copy { top:46px; left:330px; right:auto; width:300px; text-align:left; }
+.cover h1 { font-size:36px; margin-top:0; }
+.cover .sub { margin:10px 0 0; font-size:16px; max-width:300px; }
+.cover .phone { width:150px; border-radius:26px; padding:5px; top:40px; transform:none; }
+.cover .screen { border-radius:22px; }
+.cover .island { top:6px; width:38px; height:11px; }
+</style></head><body>
+<div class="stage" id="stage"></div>
+<script>
+const ARTS = {
+  hero:     { shot:'hero', eyebrow:'Organização da família', title:'Sua família inteira em *um só* app',
+              sub:'Agenda, listas, dinheiro, pets e documentos da casa, no celular de todo mundo.',
+              base:'#FBF1E8', blobs:['#FFC489','#FF9C80','#FFD98C'], accent:'#D2582F', hl:'rgba(255,156,128,.55)' },
+  lists:    { shot:'lists', eyebrow:'Lista de compras', title:'A lista do mercado *na mão de todos*',
+              sub:'Alguém marcou o leite? Aparece na hora no celular de todo mundo, com seções por loja.',
+              base:'#FDF6E6', blobs:['#FFE08A','#FFC27A','#FFEDB8'], accent:'#C97409', hl:'rgba(255,201,60,.6)' },
+  calendar: { shot:'calendar', eyebrow:'Agenda da família', title:'A semana de todos *num lugar só*',
+              sub:'Sincroniza nos dois sentidos com o Google Agenda e o Calendário da Apple.',
+              base:'#FDF0F2', blobs:['#FFB8C2','#FFD0B8','#FFD6DE'], accent:'#E0284F', hl:'rgba(255,95,109,.4)' },
+  money:    { shot:'money', eyebrow:'Orçamento da casa', title:'Veja para onde vai *o dinheiro*',
+              sub:'Orçamentos compartilhados, e a foto do recibo vira lançamento.',
+              base:'#EEF9F4', blobs:['#AEEFD6','#C8E6FF','#CDF3E4'], accent:'#0B8C6C', hl:'rgba(43,217,154,.45)' },
+  pets:     { shot:'pets', eyebrow:'Pets', title:'Ração, remédio e *vacina em dia*',
+              sub:'A rotina marcada uma vez vale pra todo mundo. E o app lembra da próxima vacina.',
+              base:'#FDF2EC', blobs:['#FFC7A8','#FFE0B8','#FFD3C2'], accent:'#E2552F', hl:'rgba(255,155,106,.5)' },
+  roof:     { shot:'roof', eyebrow:'Conheça o Roof', title:'Peça pro *Roof* e pronto',
+              sub:'Fale ou digite do seu jeito: “coloca café e pão na lista do mercado”.',
+              base:'#F2F0FD', blobs:['#C9C2FF','#B5F0E4','#E4DCFF'], accent:'#6A4FE0', hl:'rgba(139,108,255,.42)' },
+  cover:    { shot:'hero', title:'O app para organizar *a família*',
+              sub:'Agenda, listas, dinheiro e pets, em todos os celulares da casa.',
+              base:'#FBF1E8', blobs:['#FFC489','#FF9C80','#FFD98C'], accent:'#D2582F', hl:'rgba(255,156,128,.55)' },
+}
+const id = new URLSearchParams(location.search).get('art') || 'hero'
+const A = ARTS[id], st = document.getElementById('stage')
+st.style.setProperty('--base', A.base); st.style.setProperty('--accent', A.accent); st.style.setProperty('--hl', A.hl)
+const mark = s => s.replace(/\*(.+?)\*/g, '<mark>$1</mark>')
+const phone = (shot, style='') => `<div class="phone" style="${style}"><div class="screen"><div class="island"></div><img src="shots/${shot}.png"></div></div>`
+let h
+if (id === 'cover') {
+  st.classList.add('cover')
+  const B = [{l:420,t:-120,s:380},{l:620,t:120,s:320},{l:-80,t:-60,s:360}]
+  h = A.blobs.map((c,i)=>`<div class="blob" style="left:${B[i].l}px;top:${B[i].t}px;width:${B[i].s}px;height:${B[i].s}px;background:${c}"></div>`).join('')
+  h += `<div class="copy"><h1>${mark(A.title)}</h1><p class="sub">${A.sub}</p></div>`
+  h += phone(A.shot, 'left:650px;transform:rotate(-4deg)')
+} else {
+  const B = [{l:-120,t:-140,s:360},{l:300,t:180,s:340},{l:-60,t:420,s:320}]
+  h = A.blobs.map((c,i)=>`<div class="blob" style="left:${B[i].l}px;top:${B[i].t}px;width:${B[i].s}px;height:${B[i].s}px;background:${c}"></div>`).join('')
+  h += `<div class="brand"><i></i>One Roof</div>`
+  h += `<div class="copy"><span class="eyebrow">${A.eyebrow}</span><h1>${mark(A.title)}</h1><p class="sub">${A.sub}</p></div>`
+  h += phone(A.shot) + `<div class="stores">App Store · Google Play</div>`
+}
+st.innerHTML = h
+</script></body></html>
