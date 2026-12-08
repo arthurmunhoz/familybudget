@@ -35,4 +35,4 @@ Skylight, Cozi, FamilyWall, TimeTree, "planejamento familiar", "maternidade",
 "organização da casa", seguidores de páginas de parentalidade/finanças da família.
 
 ## Nossa página
-- One Roof: https://www.facebook.com/profile.php?id=61597396259157 (criada 2026-12-08, categoria App page, capa = public/img/og-pt.jpg, perfil = ícone do app).
+- One Roof: https://www.facebook.com/profile.php?id=61597396259157 (criada 2026-12-08, categoria App page, site getoneroof.app/pt/, capa = facebook/out/cover.png, perfil = ícone do app). Post de boas-vindas publicado 2026-12-08 com facebook/out/hero.png.

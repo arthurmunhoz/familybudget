@@ -6,7 +6,7 @@ invent features, stats, or anecdotes.
 
 ## The true story (from Arthur, 2026-08-16)
 
-- Household: Arthur + wife + two dogs, one with allergies (constant care, vet
+- Household: Arthur + wife + two dogs (both FEMALE — "cachorras" in PT), one with allergies (constant care, vet
   visits). NO kids — never use dad/parent framing.
 - Arthur: software developer for a decade, loves mobile; past work includes
   digital wallets and real-estate virtual touring.
