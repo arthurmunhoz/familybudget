@@ -10,6 +10,7 @@
 // boundary and nothing here writes household data with the service role.
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
+import { timingSafeEqual } from 'node:crypto'
 
 // Abuse ceiling only (migration 083) — NOT a product quota, and deliberately
 // separate from the scanners' ai_scan_allowed free_monthly_cap. A household
@@ -627,6 +628,30 @@ const SYSTEM =
 
 export type SchemaVariant = 'flat' | 'grouped'
 
+/** The assistant's model request. ONE builder for the real parse and the
+ *  keep-warm cron (`?action=warm`): any byte that differs between the two
+ *  (system text, schema, effort, thinking) would warm a different grammar /
+ *  cache entry than the one real requests use.
+ *  Latency (review 2026-12-08, Vercel logs): ~18K of the ~20K input tokens
+ *  are this fixed prefix (system + the output schema), so it is cached for an
+ *  hour; and a schema's compiled grammar is only kept ~24 h after its last
+ *  use — the first request of the day used to take ~7 s instead of ~2 s. */
+export function assistantRequest(userContent: string, variant: SchemaVariant, maxTokens = 1000) {
+  return {
+    model: HAIKU_55.id,
+    max_tokens: maxTokens,
+    // A slot-filling parse: no reasoning needed, and thinking would be most
+    // of the bill. Disabled is accepted on Haiku 5.5 at effort <= high.
+    thinking: { type: 'disabled' },
+    system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral', ttl: '1h' } }],
+    messages: [{ role: 'user', content: userContent }],
+    output_config: {
+      effort: 'low',
+      format: { type: 'json_schema', schema: variant === 'grouped' ? GROUPED_SCHEMA : ASSISTANT_SCHEMA },
+    },
+  }
+}
+
 /** Parse one request. Pure apart from the model call: no auth, no metering,
  *  no logging — `assistant()` wraps it for the app, scripts/assistant-eval
  *  calls it directly. Returns the sanitised flat answer the app reads. */
@@ -650,19 +675,7 @@ export async function parseAssistant(
         .map((h: { q: string; a: string }) => `User: ${h.q}\nApp: ${h.a || '(done)'}`)
         .join('\n')}\n\n`
     : ''
-  const response = await client.messages.create({
-    model: HAIKU_55.id,
-    max_tokens: 1000,
-    // A slot-filling parse: no reasoning needed, and thinking would be most
-    // of the bill. Disabled is accepted on Haiku 5.5 at effort <= high.
-    thinking: { type: 'disabled' },
-    system: SYSTEM,
-    messages: [{ role: 'user', content: `${context}\n\n${convo}REQUEST: ${text}` }],
-    output_config: {
-      effort: 'low',
-      format: { type: 'json_schema', schema: variant === 'grouped' ? GROUPED_SCHEMA : ASSISTANT_SCHEMA },
-    },
-  } as any)
+  const response = await client.messages.create(assistantRequest(`${context}\n\n${convo}REQUEST: ${text}`, variant) as any)
   const block = response.content.find((b) => b.type === 'text')
   if (!block || block.type !== 'text') throw new Error('no_answer')
   const raw = JSON.parse(block.text)
@@ -816,34 +829,45 @@ async function assistant(body: any, db: any, household: string | null, res: any,
     }
     const { out, gap, usage } = await parseAssistant(body, process.env.ASSISTANT_SCHEMA === 'flat' ? 'flat' : 'grouped')
     // How long the understanding took — the number that decides how voice feels.
-    console.log(JSON.stringify({ roof_ms: Date.now() - t0, intent: out.intent, in: (usage as any)?.input_tokens ?? 0, out: (usage as any)?.output_tokens ?? 0 }))
+    console.log(JSON.stringify({
+      roof_ms: Date.now() - t0,
+      intent: out.intent,
+      in: (usage as any)?.input_tokens ?? 0,
+      cr: (usage as any)?.cache_read_input_tokens ?? 0,
+      cw: (usage as any)?.cache_creation_input_tokens ?? 0,
+      out: (usage as any)?.output_tokens ?? 0,
+    }))
     // Count it, and tell the app where the member stands (free plan only).
-    let q: { plus: true } | { used: number; cap: number } | null = null
-    if (db && quota && out.intent === 'unknown') {
-      // Not understood = not counted against the free month (owner, 2026-11-17).
-      q = quota.plus ? { plus: true } : { used: quota.used ?? 0, cap: ASSISTANT_FREE_MONTHLY }
-    } else if (db && quota) {
-      try {
-        const { data: n } = await db.rpc('assistant_use', { p_email: email })
-        q = quota.plus ? { plus: true } : { used: typeof n === 'number' ? n : (quota.used ?? 0) + 1, cap: ASSISTANT_FREE_MONTHLY }
-      } catch {
-        /* a counting failure must not lose a good answer */
-      }
-    }
-    if (db && household) {
-      const u: any = usage
-      const cost =
-        ((u?.input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0)) * HAIKU_55.in + (u?.output_tokens ?? 0) * HAIKU_55.out
-      try {
-        await db.rpc('ai_light_record', { p_household: household, p_kind: 'assistant', p_cost: cost })
-      } catch {
-        /* metering write failure must not break a good response */
-      }
-    }
-    if (out.intent === 'unknown') {
+    // The bookkeeping after the answer runs TOGETHER (it used to be up to
+    // three round trips in a row while the answer waited).
+    const u: any = usage
+    // Cache reads bill at a tenth, cache writes (1-hour TTL) at twice the input rate.
+    const cost =
+      ((u?.input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) * 0.1 + (u?.cache_creation_input_tokens ?? 0) * 2) * HAIKU_55.in +
+      (u?.output_tokens ?? 0) * HAIKU_55.out
+    const [q] = await Promise.all([
+      (async (): Promise<{ plus: true } | { used: number; cap: number } | null> => {
+        if (!db || !quota) return null
+        // Not understood = not counted against the free month (owner, 2026-11-17).
+        if (out.intent === 'unknown') return quota.plus ? { plus: true } : { used: quota.used ?? 0, cap: ASSISTANT_FREE_MONTHLY }
+        try {
+          const { data: n } = await db.rpc('assistant_use', { p_email: email })
+          return quota.plus ? { plus: true } : { used: typeof n === 'number' ? n : (quota.used ?? 0) + 1, cap: ASSISTANT_FREE_MONTHLY }
+        } catch {
+          return null /* a counting failure must not lose a good answer */
+        }
+      })(),
+      (async () => {
+        if (!db || !household) return
+        try {
+          await db.rpc('ai_light_record', { p_household: household, p_kind: 'assistant', p_cost: cost })
+        } catch {
+          /* metering write failure must not break a good response */
+        }
+      })(),
       // The model's anonymised rewrite only — never `text` (see migration 088).
-      await recordGap(db, household, { kind: 'unknown', summary: gap, lang: str(body?.lang, 8) }, { email, body })
-    }
+      out.intent === 'unknown' ? recordGap(db, household, { kind: 'unknown', summary: gap, lang: str(body?.lang, 8) }, { email, body }) : Promise.resolve(),
+    ])
     return res.status(200).json(q ? { ...out, quota: q } : out)
   } catch (err: any) {
     if (err instanceof Anthropic.APIError && /credit balance|billing/i.test(err.message ?? '')) {
@@ -876,7 +900,7 @@ function speakable(raw: string): string {
 const xmlEscape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 
-async function speak(body: any, supabaseUrl: string, email: string, res: any) {
+async function speak(body: any, db: any, household: string | null, res: any) {
   const key = process.env.AZURE_SPEECH_KEY
   const region = process.env.AZURE_SPEECH_REGION || 'eastus'
   if (!key) return res.status(503).json({ error: 'voice_off' })
@@ -884,11 +908,7 @@ async function speak(body: any, supabaseUrl: string, email: string, res: any) {
   if (!text) return res.status(400).json({ error: 'Missing text' })
   const lang = ROOF_VOICES[body?.lang] ? body.lang : 'pt'
 
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!serviceKey) return res.status(503).json({ error: 'voice_off' })
-  const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } })
-  const { data: caller } = await db.from('allowed_users').select('household_id').eq('email', email).maybeSingle()
-  const household: string | null = caller?.household_id ?? null
+  if (!db) return res.status(503).json({ error: 'voice_off' })
   if (!household) return res.status(403).json({ error: 'no_household' })
   // Plus gate: an explicit "no" blocks; spoken replies cost real money per call.
   // The two checks run TOGETHER (2026-11-22): every round trip here is time
@@ -936,7 +956,58 @@ async function speak(body: any, supabaseUrl: string, email: string, res: any) {
   }
 }
 
+function secretEquals(a: string, b: string): boolean {
+  const ab = Buffer.from(a, 'utf8')
+  const bb = Buffer.from(b, 'utf8')
+  if (ab.length !== bb.length) return false
+  return timingSafeEqual(ab, bb)
+}
+
+/** The `email` claim of a JWT, UNVERIFIED — only used to start the household
+ *  lookup while /auth/v1/user verifies the token; the result is used only
+ *  when the verified email matches. */
+function claimedEmail(token: string): string | null {
+  try {
+    const p = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'))
+    return typeof p?.email === 'string' && p.email ? p.email : null
+  } catch {
+    return null
+  }
+}
+
+async function householdOf(db: any, email: string): Promise<string | null> {
+  try {
+    const { data } = await db.from('allowed_users').select('household_id').eq('email', email).maybeSingle()
+    return data?.household_id ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Vercel Cron (every 30 min): one tiny request with the SAME prefix and
+ *  schema as a real one, so the schema's compiled grammar (kept ~24 h after
+ *  its last use) and the 1-hour prompt cache never go cold. Before this the
+ *  first Roof request after a quiet day took ~7 s instead of ~2 s. */
+async function warm(req: any, res: any) {
+  const secret = process.env.CRON_SECRET
+  if (!secret || !secretEquals(String(req.headers.authorization ?? ''), `Bearer ${secret}`)) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'not_configured' })
+  const variant: SchemaVariant = process.env.ASSISTANT_SCHEMA === 'flat' ? 'flat' : 'grouped'
+  const t0 = Date.now()
+  try {
+    const r = await new Anthropic().messages.create(assistantRequest('REQUEST: oi', variant, 16) as any)
+    const u: any = r.usage
+    console.log(JSON.stringify({ warm_ms: Date.now() - t0, cr: u?.cache_read_input_tokens ?? 0, cw: u?.cache_creation_input_tokens ?? 0 }))
+    return res.status(200).json({ ok: true })
+  } catch {
+    return res.status(502).json({ error: 'failed' })
+  }
+}
+
 export default async function handler(req: any, res: any) {
+  if (req.query?.action === 'warm') return warm(req, res)
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
@@ -947,34 +1018,35 @@ export default async function handler(req: any, res: any) {
   if (!supabaseUrl || !anonKey || !token) {
     return res.status(401).json({ error: 'Unauthorized' })
   }
-  const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
-  })
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const db = serviceKey ? createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } }) : null
+  // The household lookup runs WHILE the token is verified (one round trip
+  // instead of two before anything else can start — latency review
+  // 2026-12-08); its answer counts only if the verified email is the same.
+  const claimed = claimedEmail(token)
+  const [userRes, guessed] = await Promise.all([
+    fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: anonKey, Authorization: `Bearer ${token}` } }),
+    db && claimed ? householdOf(db, claimed) : Promise.resolve(null),
+  ])
   if (!userRes.ok) return res.status(401).json({ error: 'Unauthorized' })
   const email = (await userRes.json())?.email
   if (!email) return res.status(401).json({ error: 'Unauthorized' })
+  const household: string | null = !db ? null : claimed === email ? guessed : await householdOf(db, email)
 
   const isAssistant = req.query?.action === 'assistant'
 
   // The app reports an understood-but-failed request: intent + reason code
   // ONLY (no text ever comes here). Needs no AI, so it skips the AI checks.
   if (req.query?.action === 'assistant-gap') {
-    const serviceKeyGap = process.env.SUPABASE_SERVICE_ROLE_KEY
-    const dbGap = serviceKeyGap ? createClient(supabaseUrl, serviceKeyGap, { auth: { persistSession: false } }) : null
-    let hh: string | null = null
-    if (dbGap) {
-      const { data: caller } = await dbGap.from('allowed_users').select('household_id').eq('email', email).maybeSingle()
-      hh = caller?.household_id ?? null
-    }
     const code = (v: unknown) => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : '')
-    await recordGap(dbGap, hh, { kind: 'failed', intent: code(req.body?.intent), reason: code(req.body?.reason), lang: code(req.body?.lang) }, { email, body: req.body })
+    await recordGap(db, household, { kind: 'failed', intent: code(req.body?.intent), reason: code(req.body?.reason), lang: code(req.body?.lang) }, { email, body: req.body })
     return res.status(200).json({ ok: true })
   }
 
   // Roof's spoken replies (owner, 2026-11): text → Azure neural voice (MP3,
   // base64). Plus only (the signup trial counts). Lives here because the
   // Vercel plan is at its function cap. Metered as kind 'voice'.
-  if (req.query?.action === 'speak') return speak(req.body, supabaseUrl, email, res)
+  if (req.query?.action === 'speak') return speak(req.body, db, household, res)
 
   const { text } = req.body ?? {}
   if (!text || typeof text !== 'string' || !text.trim()) {
@@ -984,48 +1056,36 @@ export default async function handler(req: any, res: any) {
     return res.status(500).json({ error: 'AI pings are not configured.' })
   }
 
-  // Cost metering (best-effort, fails OPEN). Resolves the caller's household
-  // server-side and checks the service-role-only ceiling before spending.
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  const db = serviceKey ? createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } }) : null
-  let household: string | null = null
-  if (db) {
+  // Cost metering (best-effort, fails OPEN): the service-role-only ceiling is
+  // checked before spending. For the assistant the free-plan quota is read in
+  // the same round trip (latency review 2026-12-08).
+  // Free plan: 5 a month per member. Only an EXPLICIT "no" blocks — an RPC
+  // error (or the migration not applied yet) leaves the feature working.
+  const rpcData = async (fn: string, args: Record<string, unknown>) => {
     try {
-      const { data: caller } = await db
-        .from('allowed_users')
-        .select('household_id')
-        .eq('email', email)
-        .maybeSingle()
-      household = caller?.household_id ?? null
-      if (household) {
-        const { data: gate, error: gateErr } = await db.rpc('ai_light_allowed', {
-          p_household: household,
-          p_kind: isAssistant ? 'assistant' : 'nudge',
-          p_cap: isAssistant ? ASSISTANT_CAP : DAILY_CAP,
-        })
-        // Only an EXPLICIT "no" blocks; an RPC error leaves the feature working.
-        if (!gateErr && gate && gate.allowed === false) {
-          if (isAssistant) return res.status(429).json({ error: 'paused' })
-          return res.status(429).json({ error: 'AI nudges are paused for now — try a preset.' })
-        }
-      }
+      const { data, error } = await db!.rpc(fn, args)
+      return error ? null : data
     } catch {
-      /* metering must never block a legitimate nudge */
+      return null
     }
+  }
+  const [gate, quota]: [any, any] =
+    db && household
+      ? await Promise.all([
+          rpcData('ai_light_allowed', {
+            p_household: household,
+            p_kind: isAssistant ? 'assistant' : 'nudge',
+            p_cap: isAssistant ? ASSISTANT_CAP : DAILY_CAP,
+          }),
+          isAssistant ? rpcData('assistant_quota', { p_household: household, p_email: email, p_cap: ASSISTANT_FREE_MONTHLY }) : Promise.resolve(null),
+        ])
+      : [null, null]
+  if (gate && gate.allowed === false) {
+    if (isAssistant) return res.status(429).json({ error: 'paused' })
+    return res.status(429).json({ error: 'AI nudges are paused for now — try a preset.' })
   }
 
   if (isAssistant) {
-    // Free plan: 5 a month per member. Only an EXPLICIT "no" blocks — an RPC
-    // error (or the migration not applied yet) leaves the assistant working.
-    let quota: any = null
-    if (db && household) {
-      try {
-        const { data, error } = await db.rpc('assistant_quota', { p_household: household, p_email: email, p_cap: ASSISTANT_FREE_MONTHLY })
-        if (!error && data) quota = data
-      } catch {
-        /* fail open */
-      }
-    }
     if (quota && quota.allowed === false && quota.reason !== 'no_household') {
       return res.status(402).json({ error: 'assistant_limit', used: quota.used ?? ASSISTANT_FREE_MONTHLY, cap: ASSISTANT_FREE_MONTHLY })
     }

@@ -17,4 +17,4 @@ Então eu fiz um app para a casa inteira:
 
 Sem anúncios e sem venda de dados. Em português, na App Store e no Google Play.
 
-Baixe e chame a sua família 👉 getoneroof.app
+Baixe e chame a sua família 👉 https://getoneroof.app/pt/

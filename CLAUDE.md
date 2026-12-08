@@ -407,6 +407,17 @@ off the moment they ack (optimistic + Realtime).
   separate from the scanners' `ai_scan_allowed` free_monthly_cap (3), and it
   fails OPEN so metering trouble never blocks a nudge. `api/suggest-stores` uses
   the same pair with `p_kind='stores'`.
+- **Roof latency (2026-12-08, from the `roof_ms` Vercel logs):** ~18K of the
+  assistant's ~20K input tokens are the fixed system + output schema, so
+  `assistantRequest()` (the ONE builder for the parse) caches the system with a
+  1-hour TTL; and a schema's compiled grammar only lives ~24 h after its last
+  use (the first request of a quiet day took ~7 s, not ~2 s). A Vercel cron
+  hits `suggest-ping?action=warm` (CRON_SECRET) every 30 min with the same
+  prefix to keep both warm — any change to SYSTEM / the schema / effort must
+  go through `assistantRequest()` or the warm call warms the wrong entry. The
+  handler verifies the JWT while it looks up the household (unverified email
+  claim, used only on a match), reads the ceiling + quota together, and does
+  the post-answer bookkeeping in parallel. Logs: `cr`/`cw` = cache read/write.
 - Call button: `public/sw.js` adds a `call` notification action + `tel:` handler.
   iOS web-push IGNORES notification action buttons, so the in-app 📞 Call button
   in `PingsBanner` (shown when the sender has a Family phone) is the reliable
