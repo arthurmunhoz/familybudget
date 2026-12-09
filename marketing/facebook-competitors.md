@@ -36,3 +36,9 @@ Skylight, Cozi, FamilyWall, TimeTree, "planejamento familiar", "maternidade",
 
 ## Nossa página
 - One Roof: https://www.facebook.com/profile.php?id=61597396259157 (criada 2026-12-08, categoria App page, site getoneroof.app/pt/, capa = facebook/out/cover.png (1640x924: texto à direita/embaixo, livre dos ícones e do avatar no celular), perfil = ícone do app). Post de boas-vindas publicado 2026-12-08 com facebook/out/hero.png; os 5 posts de recursos (lists, calendar, money, pets, roof) publicados no mesmo dia com as legendas de facebook/legendas.md. Depois: casa, games e utilities. Botão de ação = "Saiba mais" → getoneroof.app/pt/ (o Facebook não oferece "Instalar app" para páginas sem app registrado na Meta).
+
+## Anúncio Meta (Brasil) — 2026-12-08
+- Conta de anúncios 995973119875396 (EUA/USD, fuso Nova York — país/moeda travados). Gerenciador: https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=995973119875396
+- Objetivo: visitas ao site → https://getoneroof.app/pt/, botão "Baixar". Arte facebook/out/hero.png, título "Sua família em um só app", texto "Cadê a lista do mercado? Quem levou a cachorra na vacina? 😅 …".
+- Público: só SP, PR e MG (escolha do Arthur: estados com mais renda → mais chance de assinar o Plus), "Alcançar mais pessoas" desligado; interesses Parenting, Pets, Family; Advantage+ audience ligado; variações Advantage+ creative desligadas.
+- US$ 4/dia × 7 dias (8–15/12/2026) = US$ 28. Status no dia: em análise.
