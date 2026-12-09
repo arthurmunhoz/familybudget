@@ -10,7 +10,6 @@
 // boundary and nothing here writes household data with the service role.
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
-import { timingSafeEqual } from 'node:crypto'
 
 // Abuse ceiling only (migration 083) — NOT a product quota, and deliberately
 // separate from the scanners' ai_scan_allowed free_monthly_cap. A household
@@ -628,14 +627,13 @@ const SYSTEM =
 
 export type SchemaVariant = 'flat' | 'grouped'
 
-/** The assistant's model request. ONE builder for the real parse and the
- *  keep-warm cron (`?action=warm`): any byte that differs between the two
- *  (system text, schema, effort, thinking) would warm a different grammar /
- *  cache entry than the one real requests use.
+/** The assistant's model request — the ONE place its model settings live.
  *  Latency (review 2026-12-08, Vercel logs): ~18K of the ~20K input tokens
- *  are this fixed prefix (system + the output schema), so it is cached for an
- *  hour; and a schema's compiled grammar is only kept ~24 h after its last
- *  use — the first request of the day used to take ~7 s instead of ~2 s. */
+ *  are this fixed prefix (system + the output schema), so it is cached with
+ *  the default 5-minute TTL — follow-ups in a conversation read it at 0.1x.
+ *  No keep-warm cron on purpose (owner's call: not worth a fixed monthly
+ *  cost for the first request of a quiet stretch, which still takes ~7 s
+ *  while the schema's compiled grammar is cold). */
 export function assistantRequest(userContent: string, variant: SchemaVariant, maxTokens = 1000) {
   return {
     model: HAIKU_55.id,
@@ -643,7 +641,7 @@ export function assistantRequest(userContent: string, variant: SchemaVariant, ma
     // A slot-filling parse: no reasoning needed, and thinking would be most
     // of the bill. Disabled is accepted on Haiku 5.5 at effort <= high.
     thinking: { type: 'disabled' },
-    system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral', ttl: '1h' } }],
+    system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: userContent }],
     output_config: {
       effort: 'low',
@@ -956,13 +954,6 @@ async function speak(body: any, db: any, household: string | null, res: any) {
   }
 }
 
-function secretEquals(a: string, b: string): boolean {
-  const ab = Buffer.from(a, 'utf8')
-  const bb = Buffer.from(b, 'utf8')
-  if (ab.length !== bb.length) return false
-  return timingSafeEqual(ab, bb)
-}
-
 /** The `email` claim of a JWT, UNVERIFIED — only used to start the household
  *  lookup while /auth/v1/user verifies the token; the result is used only
  *  when the verified email matches. */
@@ -984,30 +975,7 @@ async function householdOf(db: any, email: string): Promise<string | null> {
   }
 }
 
-/** Vercel Cron (every 30 min): one tiny request with the SAME prefix and
- *  schema as a real one, so the schema's compiled grammar (kept ~24 h after
- *  its last use) and the 1-hour prompt cache never go cold. Before this the
- *  first Roof request after a quiet day took ~7 s instead of ~2 s. */
-async function warm(req: any, res: any) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || !secretEquals(String(req.headers.authorization ?? ''), `Bearer ${secret}`)) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
-  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'not_configured' })
-  const variant: SchemaVariant = process.env.ASSISTANT_SCHEMA === 'flat' ? 'flat' : 'grouped'
-  const t0 = Date.now()
-  try {
-    const r = await new Anthropic().messages.create(assistantRequest('REQUEST: oi', variant, 16) as any)
-    const u: any = r.usage
-    console.log(JSON.stringify({ warm_ms: Date.now() - t0, cr: u?.cache_read_input_tokens ?? 0, cw: u?.cache_creation_input_tokens ?? 0 }))
-    return res.status(200).json({ ok: true })
-  } catch {
-    return res.status(502).json({ error: 'failed' })
-  }
-}
-
 export default async function handler(req: any, res: any) {
-  if (req.query?.action === 'warm') return warm(req, res)
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }

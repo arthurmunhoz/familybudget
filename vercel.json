@@ -64,10 +64,6 @@
     {
       "path": "/api/google-calendar-sync",
       "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/suggest-ping?action=warm",
-      "schedule": "*/30 * * * *"
     }
   ]
 }
