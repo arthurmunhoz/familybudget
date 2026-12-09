@@ -39,6 +39,6 @@ Skylight, Cozi, FamilyWall, TimeTree, "planejamento familiar", "maternidade",
 
 ## Anúncio Meta (Brasil) — 2026-12-08
 - Conta de anúncios 995973119875396 (EUA/USD, fuso Nova York — país/moeda travados). Gerenciador: https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=995973119875396
-- Objetivo: visitas ao site → https://getoneroof.app/pt/, botão "Baixar". Arte facebook/out/hero.png, título "Sua família em um só app", texto "Cadê a lista do mercado? Quem levou a cachorra na vacina? 😅 …".
+- Objetivo: visitas ao site → https://getoneroof.app/pt/, botão "Baixar". Arte facebook/out/hero.png, título "Sua família em um só app", texto "Cadê a lista do mercado? A vacina do cachorro venceu e ninguém lembrou? 😅 …" (trocado no mesmo dia; a frase anterior sobre "quem levou a cachorra" não fazia sentido).
 - Público: só SP, PR e MG (escolha do Arthur: estados com mais renda → mais chance de assinar o Plus), "Alcançar mais pessoas" desligado; interesses Parenting, Pets, Family; Advantage+ audience ligado; variações Advantage+ creative desligadas.
 - US$ 4/dia × 7 dias (8–15/12/2026) = US$ 28. Status no dia: em análise.
