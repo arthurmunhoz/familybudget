@@ -41,6 +41,7 @@ Skylight, Cozi, FamilyWall, TimeTree, "planejamento familiar", "maternidade",
 - Conta de anúncios 995973119875396 (EUA/USD, fuso Nova York — país/moeda travados). Gerenciador: https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=995973119875396
 - Objetivo: visitas ao site → https://getoneroof.app/pt/, botão "Baixar". Arte facebook/out/hero.png, título "Sua família em um só app", texto "Cadê a lista do mercado? A vacina do cachorro venceu e ninguém lembrou? 😅 …" (trocado no mesmo dia; a frase anterior sobre "quem levou a cachorra" não fazia sentido).
 - Primeiros números (8–9/12): US$ 0,21, 85 impressões, 6 visitas ao site, todas no Instagram Reels (61 impressões). Amostra pequena demais.
+- 9/12 (dia em andamento, ~metade do orçamento): US$ 1,96, 1.296 impressões, ~1.000 pessoas, 36 visitas à landing (US$ 0,05 cada). IG Reels 24 visitas por US$ 1,00 (US$ 0,04), FB Reels 6 (US$ 0,09), IG Feed 3, FB Feed/Stories e Audience Network 1 cada. IG Stories gastou US$ 0,17 sem visita. Visita barata não é instalação: conferir downloads BR no App Store Connect/Play antes de concluir.
 - Melhorias Advantage+ ligadas por padrão: música (a Meta escolhe a faixa, sem prévia) e animação. Arthur decidiu deixar ligadas e avaliar em 15/12.
 - Público: só SP, PR e MG (escolha do Arthur: estados com mais renda → mais chance de assinar o Plus), "Alcançar mais pessoas" desligado; interesses Parenting, Pets, Family; Advantage+ audience ligado; variações Advantage+ creative desligadas.
 - US$ 4/dia × 7 dias (8–15/12/2026) = US$ 28. Status no dia: em análise.
