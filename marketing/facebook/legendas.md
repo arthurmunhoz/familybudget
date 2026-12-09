@@ -55,3 +55,10 @@ Baixe o One Roof 👉 https://getoneroof.app/pt/
 Divida a conta do restaurante igualmente ou por item, tirando foto da conta. Descubra qual embalagem sai mais em conta e calcule o preço com desconto. E ainda tem porta-retrato e etiqueta de bagagem para imprimir.
 
 Baixe o One Roof 👉 https://getoneroof.app/pt/
+
+## care.png (publicado 2026-12-09)
+🐶 Quando foi a última vez que alguém escovou os dentes do cachorro?
+
+No One Roof, cada cuidado tem seu intervalo: escovar os dentes a cada 7 dias, antipulgas todo mês, check-up a cada 6 meses. O app conta os dias, mostra quando está atrasado e avisa a família toda. Quem fizer marca "Feito", e o contador recomeça pra todo mundo.
+
+Baixe o One Roof 👉 https://getoneroof.app/pt/

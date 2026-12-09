@@ -42,6 +42,11 @@ h1 mark { color:inherit; background:linear-gradient(transparent 60%, var(--hl) 6
 /* cover 820x462 (@2x = 1640x924, 16:9). Mobile shows ALL of it, with the status bar
    and the back/edit/search icons over the top ~45% and the avatar over the bottom-left;
    desktop shows only the middle band y 75..387. So the words live at x 400..790, y 225..380. */
+.crop { position:absolute; left:50%; top:372px; width:480px; transform:translateX(-50%) rotate(-2deg); border-radius:30px; overflow:hidden;
+  background:#F6EFE8; box-shadow:0 0 0 1px rgba(255,255,255,.7) inset, 0 30px 60px -16px rgba(60,30,10,.45); z-index:2; }
+.crop img { display:block; width:100%; }
+.crop .badge { position:absolute; top:14px; right:16px; font:600 12px 'Hanken'; color:#fff; background:var(--accent);
+  padding:6px 11px; border-radius:999px; }
 .cover { width:820px; height:462px; }
 .cover .copy { top:228px; left:400px; right:auto; width:390px; text-align:left; }
 .cover h1 { font-size:34px; margin-top:0; }
@@ -68,6 +73,9 @@ const ARTS = {
   pets:     { shot:'pets', eyebrow:'Pets', title:'Ração, remédio e *vacina em dia*',
               sub:'A rotina marcada uma vez vale pra todo mundo. E o app lembra da próxima vacina.',
               base:'#FDF2EC', blobs:['#FFC7A8','#FFE0B8','#FFD3C2'], accent:'#E2552F', hl:'rgba(255,155,106,.5)' },
+  care:     { shot:'pets', crop:{y:1925,h:680}, eyebrow:'Pets', title:'O app *conta os dias* por você',
+              sub:'Escovar os dentes, antipulgas, check‑up: cada cuidado tem seu intervalo. Quando atrasa, a família toda fica sabendo.',
+              base:'#F3F1FC', blobs:['#C9C2FF','#FFC7A8','#DCD6FF'], accent:'#7650D8', hl:'rgba(150,120,255,.4)' },
   roof:     { shot:'roof', eyebrow:'Conheça o Roof', title:'Peça pro *Roof* e pronto',
               sub:'Fale ou digite do seu jeito: “coloca café e pão na lista do mercado”.',
               base:'#F2F0FD', blobs:['#C9C2FF','#B5F0E4','#E4DCFF'], accent:'#6A4FE0', hl:'rgba(139,108,255,.42)' },
@@ -101,6 +109,10 @@ if (id === 'cover') {
   h = A.blobs.map((c,i)=>`<div class="blob" style="left:${B[i].l}px;top:${B[i].t}px;width:${B[i].s}px;height:${B[i].s}px;background:${c}"></div>`).join('')
   h += `<div class="brand"><i></i>One Roof</div>`
   h += `<div class="copy"><span class="eyebrow">${A.eyebrow}</span><h1>${mark(A.title)}</h1><p class="sub">${A.sub}</p></div>`
+  if (A.crop) {
+    const k = 480/1320
+    h += `<div class="crop" style="height:${A.crop.h*k}px"><img src="shots/${A.shot}.png" style="margin-top:${-A.crop.y*k}px"></div><div class="stores">App Store · Google Play</div>`
+  } else
   h += (A.device === 'tablet' ? `<div class="tablet"><div class="screen"><img src="shots/${A.shot}.png"></div></div>` : phone(A.shot)) + `<div class="stores">App Store · Google Play</div>`
 }
 st.innerHTML = h
