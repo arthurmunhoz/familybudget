@@ -54,6 +54,20 @@ h1 mark { color:inherit; background:linear-gradient(transparent 60%, var(--hl) 6
 .cover .phone { width:170px; border-radius:28px; padding:5px; top:78px; left:170px; transform:rotate(-6deg); }
 .cover .screen { border-radius:24px; }
 .cover .island { top:6px; width:42px; height:12px; }
+/* story 540x960 (@2x = 1080x1920). Instagram covers the top ~110px (bar, name)
+   and the bottom ~140px (reply box), and the link sticker goes in the empty slot
+   at y ~700..800 — keep words and phone out of those bands. */
+.story { width:540px; height:960px; }
+.story .copy { top:132px; }
+.story .brand { top:132px; left:50%; transform:translateX(-50%); }
+.story .copy { top:196px; }
+.story h1 { font-size:46px; }
+.story .handle { display:inline-block; margin-top:18px; font:800 28px 'Nunito'; color:#fff; background:var(--accent);
+  padding:10px 22px; border-radius:999px; box-shadow:0 14px 30px -10px rgba(150,60,20,.55); }
+.story .phone { top:500px; width:250px; border-radius:40px; padding:6px; transform:translateX(-50%) rotate(-4deg); }
+.story .screen { border-radius:34px; }
+.story .island { top:8px; width:60px; height:18px; }
+.story .slot { position:absolute; left:50%; top:470px; transform:translateX(-50%); font:600 15px 'Hanken'; color:#5E554D; z-index:5; }
 </style></head><body>
 <div class="stage" id="stage"></div>
 <script>
@@ -88,6 +102,9 @@ const ARTS = {
   utilities:{ shot:'utilities', eyebrow:'Utilidades', title:'Ferramentas pro *dia a dia da casa*',
               sub:'Divida a conta (até por item, pela foto), compare o preço por quantidade e calcule descontos.',
               base:'#EDF8F7', blobs:['#B4EAE5','#C8E2FF','#CFF1EE'], accent:'#1F8C8E', hl:'rgba(90,209,200,.5)' },
+  story:    { shot:'hero', eyebrow:'Feito aqui em casa', title:'Criei um app pra *organizar a nossa casa*',
+              sub:'Agenda, lista do mercado, contas e os cuidados com as nossas cachorras, num só lugar. Segue lá:',
+              base:'#FBF1E8', blobs:['#FFC489','#FF9C80','#FFD98C'], accent:'#D2582F', hl:'rgba(255,156,128,.55)' },
   cover:    { shot:'hero', title:'O app para organizar *a família*',
               sub:'Agenda, listas, dinheiro e pets, em todos os celulares da casa.',
               base:'#FBF1E8', blobs:['#FFC489','#FF9C80','#FFD98C'], accent:'#D2582F', hl:'rgba(255,156,128,.55)' },
@@ -98,7 +115,14 @@ st.style.setProperty('--base', A.base); st.style.setProperty('--accent', A.accen
 const mark = s => s.replace(/\*(.+?)\*/g, '<mark>$1</mark>')
 const phone = (shot, style='') => `<div class="phone" style="${style}"><div class="screen"><div class="island"></div><img src="shots/${shot}.png"></div></div>`
 let h
-if (id === 'cover') {
+if (id === 'story') {
+  st.classList.add('story')
+  const B = [{l:-140,t:-60,s:420},{l:280,t:360,s:400},{l:-80,t:680,s:380}]
+  h = A.blobs.map((c,i)=>`<div class="blob" style="left:${B[i].l}px;top:${B[i].t}px;width:${B[i].s}px;height:${B[i].s}px;background:${c}"></div>`).join('')
+  h += `<div class="brand"><i></i>One Roof</div>`
+  h += `<div class="copy"><span class="eyebrow">${A.eyebrow}</span><h1>${mark(A.title)}</h1><p class="sub">${A.sub}</p><span class="handle">@one.roof.app</span></div>`
+  h += phone(A.shot)
+} else if (id === 'cover') {
   st.classList.add('cover')
   const B = [{l:-60,t:-40,s:460},{l:560,t:200,s:380},{l:300,t:-160,s:360}]
   h = A.blobs.map((c,i)=>`<div class="blob" style="left:${B[i].l}px;top:${B[i].t}px;width:${B[i].s}px;height:${B[i].s}px;background:${c}"></div>`).join('')

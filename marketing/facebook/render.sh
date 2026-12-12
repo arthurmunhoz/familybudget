@@ -20,7 +20,7 @@ cp "$gf/nunito/800ExtraBold/Nunito_800ExtraBold.ttf" "$tmp/fonts/nunito-800.ttf"
 cp "$gf/hanken-grotesk/400Regular/HankenGrotesk_400Regular.ttf" "$tmp/fonts/hanken-400.ttf"
 cp "$gf/hanken-grotesk/600SemiBold/HankenGrotesk_600SemiBold.ttf" "$tmp/fonts/hanken-600.ttf"
 for id in "${ARTS[@]}"; do
-  if [ "$id" = cover ]; then size=820,462; else size=540,675; fi
+  if [ "$id" = cover ]; then size=820,462; elif [ "$id" = story ]; then size=540,960; else size=540,675; fi
   "$chrome" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
     --allow-file-access-from-files --virtual-time-budget=3000 --window-size=$size \
     --screenshot="$here/out/$id.png" "file://$tmp/fb.html?art=$id" >/dev/null 2>&1
