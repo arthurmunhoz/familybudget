@@ -61,6 +61,12 @@ this doc is the contract for every agent that follows you.
   `src/casa/wake.ts` collapses them. Sessions stay CONTINUOUS on Android:
   every recogniser start plays an unmutable system beep, so one-shot sessions
   beeped after everything said in the room (tried and reverted 2026-12-17).
+  Even continuous, Chrome Android ENDS a session after ~5 s of silence, so the
+  always-on "Oi Casa" listener restarted (= beeped) every ~6 s in a quiet room.
+  So the wake word is OFF on Android (`wakeWordSupported()` in wake.ts): Roof
+  opens with a tap there and the dock hides its mic switch; iPad / desktop keep
+  "Oi Casa". The dock is two rows (orb + Roof + switch, then the status line
+  full width, up to 2 lines) — no arrow button, the whole card opens Roof.
 - PWA: `public/manifest.webmanifest` (`start_url` `/casa`), apple-touch meta in `casa.html`. Brand
   is "One Roof"; icons are `public/roof-icon-*.png`. `public/sw.js` (registered
   in `main.tsx`) handles push AND offline app-shell caching — but

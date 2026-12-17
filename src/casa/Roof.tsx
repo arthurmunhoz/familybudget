@@ -5,13 +5,13 @@
 // confirmation card (✓, the sentence, Desfazer / Ver) that fades after ~8 s.
 // After answering a spoken request it keeps listening, like the phone.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronRight, Eye, Keyboard, Mic, MicOff, SendHorizontal, Undo2, X } from 'lucide-react'
+import { Check, ChevronRight, Eye, Keyboard, Mic, MicOff, SendHorizontal, Undo2, X } from 'lucide-react'
 import { useI18n } from '../hooks/useI18n'
 import { act, localClose, localOpen, summarize, understand, type AnswerRow, type AskEnv, type Done, type OpenTarget, type Outcome, type PendingMoney, type Tone } from './assistant'
 import type { HubData } from './data'
 import { chime, speak, stopSpeaking, tick } from './sound'
 import { CheckMark, Grow, Orb, PlusTag, type GrowHandle } from './ui'
-import { isGoodbye, RoofEars, speechSupported, type EarsState } from './wake'
+import { isGoodbye, RoofEars, speechSupported, wakeWordSupported, type EarsState } from './wake'
 import { clockAsk, isNo, isRepeatAsk, isUndoAsk, isYes, pickByVoice } from './talk'
 import { track } from '../lib/analytics'
 import { Capabilities, isCapabilitiesAsk, nextTip, type Tip } from './roofTips'
@@ -104,7 +104,11 @@ export default function Roof({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const viaVoice = useRef(false)
   const closing = useRef(false)
-  const armed = full && supported && !muted && !hidden
+  // No "Oi Casa" on Android: Chrome there ends a session after ~5 s of
+  // silence and every restart plays an unmutable system beep — a pair every
+  // ~6 s in a quiet room (owner, 2026-12-17). Roof opens with a tap there.
+  const wakeOffered = wakeWordSupported()
+  const armed = full && supported && wakeOffered && !muted && !hidden
   const openCb = useRef(onOpenChange)
   openCb.current = onOpenChange
   useEffect(() => openCb.current?.(open), [open])
@@ -492,63 +496,59 @@ export default function Roof({
         ? t('casa.roof.micDenied')
         : supported && ears === 'unsupported'
           ? t('casa.roof.noVoice')
-        : supported && muted
+        : supported && muted && wakeOffered
           ? t('casa.roof.muted')
           : t('casa.roof.tapToTalk')
 
   return (
     <>
+      {/* Two rows (owner, 2026-12-17): the orb, "Roof" and the "Oi Casa"
+          switch on top; the status line gets the card's FULL width under them
+          (up to 2 lines) — side by side with a mic AND an arrow it was cut to
+          "Diga “…". No arrow: the whole card opens Roof. */}
       <div
         ref={dock}
-        className="casa-liquid @container relative flex h-[4.5rem] w-full items-center gap-2 rounded-[28px] pr-2 pl-3 sm:gap-3"
+        className="casa-liquid @container relative w-full rounded-[28px] py-2.5 pr-2.5 pl-3"
         style={{ opacity: open ? 0 : 1, transition: 'opacity .25s' }}
       >
-        <button onClick={tapDock} className="flex min-w-0 flex-1 items-center gap-3 self-stretch text-left sm:gap-4" aria-label={t('casa.roof.open')}>
-          <span className="relative">
-            <Orb size={52} />
+        <button onClick={tapDock} className="absolute inset-0 rounded-[28px]" aria-label={t('casa.roof.open')} />
+        <div className="pointer-events-none relative flex items-center gap-2.5">
+          <span className="relative shrink-0">
+            <Orb size={40} />
             {full && supported ? (
-              <span className="absolute -right-1 -bottom-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-(--card)">
-                {live ? <span className="casa-breathe absolute h-3 w-3 rounded-full" style={{ background: GREEN }} /> : null}
-                <span className="relative h-3 w-3 rounded-full" style={{ background: live ? GREEN : 'var(--text-faint)' }} />
+              <span className="absolute -right-1 -bottom-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-(--card)">
+                {live ? <span className="casa-breathe absolute h-2.5 w-2.5 rounded-full" style={{ background: GREEN }} /> : null}
+                <span className="relative h-2.5 w-2.5 rounded-full" style={{ background: live ? GREEN : 'var(--text-faint)' }} />
               </span>
             ) : null}
           </span>
-          <span className="min-w-0">
-            <span className="flex items-end gap-1.5">
-              <span className="font-display text-[1.7rem] leading-none">Roof</span>
-              {ears === 'hearing' && armed ? (
-                <span className="casa-dots mb-1 scale-50 text-(--text-faint)">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              ) : null}
+          <span className="flex min-w-0 flex-1 items-end gap-1.5">
+            <span className="font-display text-[1.5rem] leading-none">Roof</span>
+            {ears === 'hearing' && armed ? (
+              <span className="casa-dots mb-1 scale-50 text-(--text-faint)">
+                <i />
+                <i />
+                <i />
+              </span>
+            ) : null}
+          </span>
+          {!full ? (
+            <span className="shrink-0">
+              <PlusTag label={t('casa.plan.noPlus')} />
             </span>
-            {sub ? <span className="mt-1 block truncate text-[1rem] text-(--text-faint)">{sub}</span> : null}
-          </span>
-        </button>
-        {!full ? (
-          // Only when the dock is wide enough to keep "Roof" readable.
-          <span className="hidden shrink-0 @[24rem]:inline-flex">
-            <PlusTag label={t('casa.plan.noPlus')} />
-          </span>
-        ) : supported ? (
-          <button
-            onClick={toggleMute}
-            aria-label={muted ? t('casa.roof.unmute') : t('casa.roof.mute')}
-            className="casa-press inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-(--surface)"
-          >
-            {muted || !voiceOk ? <MicOff size={24} className="text-(--text-muted)" aria-hidden /> : <Mic size={24} color={GREEN} aria-hidden />}
-          </button>
+          ) : supported && wakeOffered ? (
+            <button
+              onClick={toggleMute}
+              aria-label={muted ? t('casa.roof.unmute') : t('casa.roof.mute')}
+              className="casa-press pointer-events-auto inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-(--surface)"
+            >
+              {muted || !voiceOk ? <MicOff size={20} className="text-(--text-muted)" aria-hidden /> : <Mic size={20} color={GREEN} aria-hidden />}
+            </button>
+          ) : null}
+        </div>
+        {sub ? (
+          <p className="pointer-events-none relative mt-1.5 line-clamp-2 text-[0.95rem] leading-snug text-(--text-faint)">{sub}</p>
         ) : null}
-        <button
-          onClick={tapDock}
-          aria-label={t('casa.roof.open')}
-          className="casa-press inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-[22px] text-white sm:h-16 sm:w-16 sm:rounded-[24px]"
-          style={{ background: full ? grad(GRAD.orb) : 'var(--surface-2)' }}
-        >
-          <ArrowUp size={28} strokeWidth={2.6} aria-hidden />
-        </button>
       </div>
 
       {open ? (

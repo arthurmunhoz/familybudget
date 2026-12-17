@@ -124,6 +124,12 @@ function SRClass(): (new () => SR) | null {
 }
 
 export const speechSupported = (): boolean => !!SRClass()
+/** "Oi Casa" (always listening) is offered everywhere EXCEPT Android: Chrome
+ *  there ends a session after ~5 s of silence and each restart plays a system
+ *  beep a page can't mute (a pair every ~6 s in a quiet room — owner,
+ *  2026-12-17). Tap-to-talk still uses the recogniser there. */
+export const wakeWordSupported = (): boolean =>
+  typeof navigator === 'undefined' || !/Android/i.test(navigator.userAgent)
 
 /* Chrome on Android: its `continuous` mode keeps adding results that REPEAT
  * what was already heard ("adicionar", "adicionar iogurte", "adicionar iogurte
@@ -281,7 +287,9 @@ export class RoofEars {
     if (!SRClass() || this.broken) return 'unsupported'
     if (this.denied) return 'denied'
     if (this.mode === 'capture') return 'capturing'
-    if (this.mode === 'wake' && this.running) return this.hearingOff ? 'hearing' : 'waiting'
+    // A restart between two browser sessions is still waiting: reading it as
+    // 'off' flicked the dock's line to "Tap to talk" on every restart.
+    if (this.mode === 'wake' && (this.running || this.restart)) return this.hearingOff ? 'hearing' : 'waiting'
     return 'off'
   }
 
