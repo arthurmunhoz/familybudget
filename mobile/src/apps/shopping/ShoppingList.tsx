@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -500,6 +501,16 @@ export default function ShoppingList() {
     setCustomOpen(false)
     setStoreInput('')
     setCustomColor(null)
+  }
+
+  /** The sheet's X and Android back: from New list / Edit list go back to the
+   *  lists (owner, 2026-12-17 — there's no separate "‹ Lists" link); from
+   *  the lists, close the sheet. */
+  function closeStoreLevel() {
+    if (customOpen || editingStore) Keyboard.dismiss()
+    if (customOpen) closeCustom()
+    else if (editingStore) setEditingStore(null)
+    else closeStoreSheet()
   }
 
   /** Shared add path: dedupe by slug/name, optimistic insert, queue, select. */
@@ -1033,7 +1044,7 @@ export default function ShoppingList() {
       </KeyboardAvoidingView>
 
       {/* Store picker sheet */}
-      <Modal visible={picking} transparent animationType="slide" onRequestClose={() => closeStoreSheet()}>
+      <Modal visible={picking} transparent animationType="slide" onRequestClose={closeStoreLevel}>
         {/* Lifted by measurement, not KAV: inside a Modal KAV mis-measures and
             on Android it did nothing, so the keyboard covered the new list's
             name field (owner, 2026-12-17). */}
@@ -1058,7 +1069,7 @@ export default function ShoppingList() {
                   {customOpen ? t('shopping.newStore') : t('shopping.stores')}
                 </Txt>
               </View>
-              <Pressable onPress={() => closeStoreSheet()} hitSlop={10} accessibilityLabel={t('common.close')}>
+              <Pressable onPress={closeStoreLevel} hitSlop={10} accessibilityLabel={t('common.close')}>
                 <X size={20} strokeWidth={2} color={c.textMuted} />
               </Pressable>
             </View>
@@ -1068,15 +1079,6 @@ export default function ShoppingList() {
                     one, so both ways of getting a store take you to the same
                     place instead of one being a row at the bottom of a list. ── */
               <View style={{ gap: sp.md, paddingBottom: sp.md }}>
-                <Pressable
-                  onPress={closeCustom}
-                  hitSlop={8}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' }}
-                >
-                  <ChevronLeft size={18} color={c.textMuted} />
-                  <Txt variant="muted">{t('shopping.stores')}</Txt>
-                </Pressable>
-
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: sp.md }}>
                   {/* Live preview, same as editing: the monogram picks up the
                       name and colour as they're typed. */}
@@ -1112,15 +1114,6 @@ export default function ShoppingList() {
             ) : editingStore ? (
               /* ── Edit a store: rename, recolor, delete ── */
               <View style={{ gap: sp.md, paddingBottom: sp.md }}>
-                <Pressable
-                  onPress={() => setEditingStore(null)}
-                  hitSlop={8}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' }}
-                >
-                  <ChevronLeft size={18} color={c.textMuted} />
-                  <Txt variant="muted">{t('shopping.stores')}</Txt>
-                </Pressable>
-
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: sp.md }}>
                   <StoreLogo
                     slug={editingStore.slug}
