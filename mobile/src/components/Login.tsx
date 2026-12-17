@@ -3,7 +3,8 @@
 // 2026-11-15 restyle: the Home's language (icon, big display name, faded
 // tagline, the apps' gradient tiles) with the sign-in buttons docked low.
 import { useState } from 'react'
-import { Image, Pressable, StyleSheet, View } from 'react-native'
+import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as AppleAuthentication from 'expo-apple-authentication'
 
 import { Bell, CalendarDays, ListChecks, PawPrint, Wallet } from 'lucide-react-native'
@@ -31,6 +32,12 @@ export default function Login() {
   const { signInWithApple, signInWithGoogle, devSignIn } = useAuth()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Screen leaves out the bottom edge, so on Android the buttons sat under
+  // the navigation bar (an occluder whose height is a per-user setting: a
+  // tablet with 3 buttons hid "Continue with Google"). Clear it fully there;
+  // iOS's home indicator is an overlay and keeps the old gap.
+  const insets = useSafeAreaInsets()
+  const bottom = sp.xl + (Platform.OS === 'android' ? insets.bottom : 0)
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true)
@@ -48,10 +55,18 @@ export default function Login() {
 
   return (
     <Screen>
-      <View style={{ flex: 1, paddingBottom: sp.xl }}>
+      {/* A scroller that grows to the full height: on a tall screen the
+          buttons stay docked low, on a short one (phone landscape, split
+          screen, big font) the page scrolls instead of pushing them off. */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: bottom }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Who we are: the app icon, the name large, the tagline faded under
             it — the Home's type — and the apps' own gradient tiles. */}
-        <View style={{ flex: 1, justifyContent: 'center', gap: sp.lg }}>
+        <View style={{ flexGrow: 1, justifyContent: 'center', gap: sp.lg, paddingVertical: sp.lg }}>
           <Image source={ICON} style={styles.icon} accessibilityIgnoresInvertColors />
           <View>
             <Txt style={{ fontFamily: fonts.display, fontSize: 44, lineHeight: 50, letterSpacing: -1, color: c.text }}>One Roof</Txt>
@@ -115,7 +130,7 @@ export default function Login() {
             </Txt>
           ) : null}
         </View>
-      </View>
+      </ScrollView>
     </Screen>
   )
 }

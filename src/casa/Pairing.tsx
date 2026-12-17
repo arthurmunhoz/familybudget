@@ -138,45 +138,48 @@ export default function Pairing() {
 
   return (
     <div className="casa-root casa-scroll">
-      <div className="casa-aurora" aria-hidden>
+      {/* Fixed, not absolute: inside this scroller an absolute aurora (inset
+          -20%) made the page itself 20% taller than the screen. */}
+      <div className="casa-aurora" style={{ position: 'fixed' }} aria-hidden>
         <i />
         <i />
         <i />
       </div>
-      {/* Centred when it fits, scrolls (never clipped) when the screen is small. */}
-      <div className="relative flex min-h-full flex-col items-center justify-center gap-[clamp(12px,3dvh,24px)] py-[clamp(16px,4dvh,40px)]">
-      <div className="relative grid w-full max-w-[73.75rem] items-center gap-[clamp(20px,4dvh,40px)] px-[clamp(16px,4vw,2rem)] landscape:grid-cols-[1.1fr_1fr] landscape:gap-[clamp(24px,5vw,4rem)] portrait:max-w-[45rem]">
+      {/* Sized by the screen's HEIGHT so a tablet stood up shows everything at
+          once (owner, 2026-12); only a very short screen still scrolls. */}
+      <div className="relative flex min-h-full flex-col items-center justify-center gap-[clamp(12px,3dvh,24px)] py-[clamp(12px,2.4dvh,40px)]">
+      <div className="relative grid w-full max-w-[73.75rem] items-center gap-[clamp(14px,2.6dvh,40px)] px-[clamp(16px,4vw,2rem)] landscape:grid-cols-[1.1fr_1fr] landscape:gap-[clamp(24px,5vw,4rem)] portrait:max-w-[45rem]">
         <section className="casa-rise portrait:text-center" style={{ ['--i' as string]: 0 }}>
           <div className="portrait:flex portrait:justify-center">
             <HomeArt size={150} fluid />
           </div>
-          <h1 className="font-display mt-[clamp(8px,2.4dvh,24px)] text-[clamp(2.4rem,min(6.4vw,10dvh),5.6rem)] leading-[0.95] tracking-tight">{t('casa.name')}</h1>
-          <p className="mt-[clamp(8px,1.6dvh,16px)] max-w-[30ch] text-[clamp(1.1rem,min(2.1vw,3.4dvh),1.7rem)] leading-snug text-(--text-muted) portrait:mx-auto">{t('casa.pair.tagline')}</p>
-          <ol className="mt-[clamp(14px,4dvh,2.25rem)] space-y-[clamp(8px,1.6dvh,16px)] portrait:mx-auto portrait:max-w-[28.75rem] portrait:text-left">
+          <h1 className="font-display mt-[clamp(6px,1.6dvh,24px)] text-[clamp(2rem,min(6.4vw,7.5dvh),5.6rem)] leading-[0.95] tracking-tight">{t('casa.name')}</h1>
+          <p className="mt-[clamp(6px,1.2dvh,16px)] max-w-[30ch] text-[clamp(1.05rem,min(2.1vw,2.8dvh),1.7rem)] leading-snug text-(--text-muted) portrait:mx-auto">{t('casa.pair.tagline')}</p>
+          <ol className="mt-[clamp(12px,2.8dvh,2.25rem)] space-y-[clamp(6px,1.2dvh,16px)] portrait:mx-auto portrait:max-w-[28.75rem] portrait:text-left">
             {steps.map((s, i) => (
               <li key={i} className="casa-rise flex items-center gap-4" style={{ ['--i' as string]: i + 2 }}>
                 <span
-                  className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white"
+                  className="inline-flex h-[clamp(36px,4.4dvh,48px)] w-[clamp(36px,4.4dvh,48px)] shrink-0 items-center justify-center rounded-2xl text-white"
                   style={{ background: grad(GRAD.frame), boxShadow: '0 10px 24px -12px #E2507E' }}
                 >
-                  <s.icon size={24} strokeWidth={2.1} aria-hidden />
+                  <s.icon size={22} strokeWidth={2.1} aria-hidden />
                 </span>
-                <span className="text-[clamp(1.05rem,2.8dvh,1.25rem)] leading-snug font-medium">{s.text}</span>
+                <span className="text-[clamp(1rem,2.2dvh,1.25rem)] leading-snug font-medium">{s.text}</span>
               </li>
             ))}
           </ol>
         </section>
 
         <section className="casa-rise flex justify-center" style={{ ['--i' as string]: 1 }}>
-          <div className="casa-card relative w-full max-w-[28.75rem] rounded-[clamp(28px,4vmin,40px)] p-[clamp(18px,3.5dvh,2.25rem)] text-center">
+          <div className="casa-card relative w-full max-w-[28.75rem] rounded-[clamp(28px,4vmin,40px)] p-[clamp(14px,2.6dvh,2.25rem)] text-center">
             {phase.k === 'code' ? (
               <div key={phase.code} className="casa-fade">
-                <div className="mx-auto aspect-square w-[min(18.75rem,62vw,40dvh)] rounded-[28px] bg-white p-[clamp(12px,2.4dvh,24px)] shadow-[inset_0_0_0_1px_rgb(0_0_0/.06)]">
+                <div className="mx-auto aspect-square w-[min(18.75rem,62vw,26dvh)] rounded-[28px] bg-white p-[clamp(12px,2.4dvh,24px)] shadow-[inset_0_0_0_1px_rgb(0_0_0/.06)]">
                   <div className="h-full w-full [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: phase.svg }} />
                 </div>
-                <p className="mt-[clamp(12px,3dvh,28px)] text-[15px] font-semibold uppercase tracking-[0.18em] text-(--text-faint)">{t('casa.pair.orCode')}</p>
-                <p className="font-display mt-1 text-[clamp(2.4rem,min(9vw,7dvh),3.4rem)] leading-none tracking-[0.06em]">{prettyCode(phase.code)}</p>
-                <p className="mt-5 flex items-center justify-center gap-2 text-[15px] text-(--text-muted)">
+                <p className="mt-[clamp(10px,2dvh,28px)] text-[15px] font-semibold uppercase tracking-[0.18em] text-(--text-faint)">{t('casa.pair.orCode')}</p>
+                <p className="font-display mt-1 text-[clamp(2rem,min(9vw,5.6dvh),3.4rem)] leading-none tracking-[0.06em]">{prettyCode(phase.code)}</p>
+                <p className="mt-[clamp(10px,2dvh,20px)] flex items-center justify-center gap-2 text-[15px] text-(--text-muted)">
                   <span className="relative inline-flex h-2.5 w-2.5">
                     <span className="casa-breathe absolute inset-0 rounded-full bg-[#3f8f6a]" />
                     <span className="relative h-2.5 w-2.5 rounded-full bg-[#3f8f6a]" />
@@ -209,7 +212,7 @@ export default function Pairing() {
               </div>
             ) : (
               <div className="flex min-h-[min(28.75rem,60dvh)] flex-col items-center justify-center gap-6">
-                <div className="casa-shimmer mx-auto aspect-square w-[min(18.75rem,62vw,40dvh)] rounded-[28px]" />
+                <div className="casa-shimmer mx-auto aspect-square w-[min(18.75rem,62vw,26dvh)] rounded-[28px]" />
                 <div className="casa-shimmer h-12 w-60 rounded-2xl" />
               </div>
             )}
@@ -234,7 +237,7 @@ export default function Pairing() {
 /** The Modo Casa art: a little standing screen showing the sunset-and-roof
  *  scene (the phone's photo-frame look), breathing slowly, window aglow. */
 export function HomeArt({ size = 140, fluid = false }: { size?: number; /** Shrink on short screens. */ fluid?: boolean }) {
-  const w = fluid ? `clamp(72px, 18dvh, ${size / 16}rem)` : `${size / 16}rem`
+  const w = fluid ? `clamp(48px, 9dvh, ${size / 16}rem)` : `${size / 16}rem`
   return (
     <svg className="casa-breathe-slow" style={{ width: w, height: w }} viewBox="0 0 120 120" aria-hidden>
       <defs>

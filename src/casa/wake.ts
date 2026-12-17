@@ -125,6 +125,32 @@ function SRClass(): (new () => SR) | null {
 
 export const speechSupported = (): boolean => !!SRClass()
 
+/** Chrome on Android. Its `continuous` mode is broken: instead of one result
+ *  per stretch it keeps adding results that REPEAT what was already heard
+ *  ("adicionar", "adicionar iogurte", "adicionar iogurte na lista"…), each
+ *  flagged final — joined, a tablet sent "adicionar adicionar adicionar …
+ *  iogurte na lista de compras" (owner, 2026-12-17). There we run one-shot
+ *  sessions (one utterance each, restarted on end), like the phone app does
+ *  on Android, and `joinResults` collapses any repeat that still slips in. */
+const isAndroid = (): boolean => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+
+/** Joins a session's result stretches, dropping a stretch that only repeats
+ *  or extends the text so far (a newer, longer reading replaces the older). */
+export function joinResults(parts: string[]): string {
+  let acc: string[] = []
+  for (const raw of parts) {
+    const words = raw.trim().split(/\s+/).filter(Boolean)
+    if (!words.length) continue
+    const a = acc.map(fold)
+    const b = words.map(fold)
+    const startsWith = (x: string[], y: string[]) => y.length <= x.length && y.every((w, i) => x[i] === w)
+    if (startsWith(b, a)) acc = words // the new stretch re-reads all of it, and more
+    else if (startsWith(a, b)) continue // an older, shorter reading of the start
+    else acc = acc.concat(words)
+  }
+  return acc.join(' ')
+}
+
 export type EarsState = 'off' | 'waiting' | 'hearing' | 'capturing' | 'unsupported' | 'denied'
 
 export interface EarsHandlers {
@@ -207,6 +233,10 @@ export class RoofEars {
     this.woke = true
     this.req = ''
     this.scanFrom = this.results.length
+    // Android runs one utterance per session: if this one already heard
+    // something (the TV, Roof's own voice), the request would land in that
+    // same stretch, before scanFrom. Start a fresh session for it.
+    if (isAndroid() && this.running && this.results.length > 0) this.recycle()
     this.ensure()
     // Nothing at all for a while → done with nothing.
     this.settle = setTimeout(() => this.fire(), 8000)
@@ -298,7 +328,7 @@ export class RoofEars {
     if (document.visibilityState === 'hidden') return
     const rec = new C()
     rec.lang = LANGS[this.lang] ?? 'pt-BR'
-    rec.continuous = true
+    rec.continuous = !isAndroid()
     rec.interimResults = true
     rec.maxAlternatives = 3
     this.results = []
@@ -354,7 +384,7 @@ export class RoofEars {
       this.finals[i] = e.results[i].isFinal
     }
     this.results.length = e.results.length
-    const heard = this.results.slice(this.scanFrom).join(' ').replace(/\s+/g, ' ').trim()
+    const heard = joinResults(this.results.slice(this.scanFrom))
     if (this.mode === 'paused') return
 
     if (this.mode === 'wake' && !this.woke) {

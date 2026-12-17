@@ -53,6 +53,13 @@ this doc is the contract for every agent that follows you.
   `getoneroof.app` (bought 2026-11-16 on Vercel; `www.` and `oneroof.casa`
   308 to it via `vercel.json` host redirects). `one-roof-app.vercel.app` stays
   live forever — shipped apps call its `/api`, privacy and `/join` URLs.
+- **Modo Casa on Android tablets (2026-12-17):** `casa.html` carries
+  `translate="no"` + `<meta name="google" content="notranslate">` — Chrome
+  read the page as English and "translated" the pt UI (Roof → "Teto").
+  `src/casa/wake.ts` runs ONE-SHOT speech sessions on Android
+  (`continuous = !isAndroid()`): Chrome Android's continuous mode re-sends what
+  it already heard as new final results, and joined they became "adicionar
+  adicionar adicionar …". `joinResults()` also collapses such repeats.
 - PWA: `public/manifest.webmanifest` (`start_url` `/casa`), apple-touch meta in `casa.html`. Brand
   is "One Roof"; icons are `public/roof-icon-*.png`. `public/sw.js` (registered
   in `main.tsx`) handles push AND offline app-shell caching — but

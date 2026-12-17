@@ -928,7 +928,10 @@ html:has(.casa-root) {
   flex: 0 0 auto;
   min-height: 0;
 }
+/* Grows into the free room but never below its own content: with
+   `flex: 1 1 0; min-height: 0` a short landscape tablet squeezed it and the
+   avatars spilled over Money / photo frame (2026-12). The side column scrolls
+   when it really can't hold everything. */
 .casa-side .s-family.s-family-grow {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: 1 0 auto;
 }

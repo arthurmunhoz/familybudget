@@ -1,7 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" translate="no">
   <head>
     <meta charset="UTF-8" />
+    <!-- The app localizes itself (useI18n sets <html lang>). Chrome judged the
+         page English from lang="en" and "translated" the Portuguese UI on a
+         tablet: Roof became "Teto", Pets "Animais de estimação" (2026-12). -->
+    <meta name="google" content="notranslate" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no"
