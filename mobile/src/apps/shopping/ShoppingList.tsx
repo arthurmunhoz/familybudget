@@ -47,6 +47,7 @@ import { reloadListsWidget } from '@/lib/widget'
 import { readCache, useRevalidateOnForeground, writeCache } from '@/hooks/useCachedQuery'
 import { useI18n } from '@/hooks/useI18n'
 import { useBottomGap } from '@/hooks/useBottomGap'
+import { useSheetLift } from '@/hooks/useSheetLift'
 import {
   enqueueOp,
   flushShoppingOutbox,
@@ -104,6 +105,7 @@ interface Section {
 export default function ShoppingList() {
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
+  const sheetLift = useSheetLift()
   const { t } = useI18n()
   const { profile, profiles } = useAuth()
   const corner = useScreenCorner()
@@ -1032,13 +1034,21 @@ export default function ShoppingList() {
 
       {/* Store picker sheet */}
       <Modal visible={picking} transparent animationType="slide" onRequestClose={() => closeStoreSheet()}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={{ flex: 1 }}
-        >
+        {/* Lifted by measurement, not KAV: inside a Modal KAV mis-measures and
+            on Android it did nothing, so the keyboard covered the new list's
+            name field (owner, 2026-12-17). */}
+        <View style={{ flex: 1 }} onLayout={sheetLift.onRootLayout}>
         <Pressable style={styles.backdrop} onPress={() => closeStoreSheet()}>
           <Pressable
-            style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + sp.md }]}
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: c.sheet,
+                paddingBottom: (sheetLift.clearOfBars ? 0 : insets.bottom) + sp.md,
+                marginBottom: sheetLift.lift,
+                maxHeight: sheetLift.room * 0.92,
+              },
+            ]}
             onPress={(e) => e.stopPropagation()}
           >
             <View style={styles.sheetHead}>
@@ -1289,7 +1299,7 @@ export default function ShoppingList() {
             )}
           </Pressable>
         </Pressable>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
     </View>
   )

@@ -538,6 +538,9 @@ Architecture, systems, remaining setup, and the improvement backlog are in
     `/api/suggest-ping?action=speak` (Vercel env `AZURE_SPEECH_KEY` +
     `AZURE_SPEECH_REGION`), Plus-gated and metered with `ai_light_*` kind
     `voice`. MP3s cached by text hash in `Paths.cache/roof-voice/`.
+    A failed synthesis answers 502 `voice_failed` and logs `voice_error`
+    (Azure's status + reason) in the Vercel runtime logs — the app then just
+    shows the answer, so a dead voice is silent unless you look there.
   - **One chime** (owner, 2026-11-12): on the call the wake recogniser chimes,
     calls `onWake` (the Hub opens AskSheet at once with `wakeHeard`, shown as
     "listening") and KEEPS capturing — no second recogniser, no second chime.

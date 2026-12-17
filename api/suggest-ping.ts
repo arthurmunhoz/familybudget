@@ -941,14 +941,20 @@ async function speak(body: any, db: any, household: string | null, res: any) {
       body: ssml,
     })
     if (!r.ok) {
+      // Azure's own status + reason, so a dead voice says WHY in the Vercel
+      // logs (quota 429/403, bad key 401, region 404…). It went silent for
+      // days in 2026-12 with nothing logged. Never logs the key or the text.
+      const why = (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)
+      console.error(JSON.stringify({ voice_error: r.status, region, reason: why || r.statusText }))
       await metered
-      return res.status(502).json({ error: 'voice_failed' })
+      return res.status(502).json({ error: 'voice_failed', status: r.status })
     }
     const audio = Buffer.from(await r.arrayBuffer()).toString('base64')
     await metered
     console.log(JSON.stringify({ voice_ms: Date.now() - t0, gate_ms: tGate - t0, chars: text.length }))
     return res.status(200).json({ audio, format: 'mp3' })
-  } catch {
+  } catch (e) {
+    console.error(JSON.stringify({ voice_error: 'fetch', region, reason: String((e as Error)?.message ?? e).slice(0, 200) }))
     await metered
     return res.status(502).json({ error: 'voice_failed' })
   }

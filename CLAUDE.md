@@ -56,10 +56,11 @@ this doc is the contract for every agent that follows you.
 - **Modo Casa on Android tablets (2026-12-17):** `casa.html` carries
   `translate="no"` + `<meta name="google" content="notranslate">` — Chrome
   read the page as English and "translated" the pt UI (Roof → "Teto").
-  `src/casa/wake.ts` runs ONE-SHOT speech sessions on Android
-  (`continuous = !isAndroid()`): Chrome Android's continuous mode re-sends what
-  it already heard as new final results, and joined they became "adicionar
-  adicionar adicionar …". `joinResults()` also collapses such repeats.
+  Chrome Android's continuous speech mode re-sends what it already heard as
+  new final results ("adicionar adicionar adicionar …"); `joinResults()` in
+  `src/casa/wake.ts` collapses them. Sessions stay CONTINUOUS on Android:
+  every recogniser start plays an unmutable system beep, so one-shot sessions
+  beeped after everything said in the room (tried and reverted 2026-12-17).
 - PWA: `public/manifest.webmanifest` (`start_url` `/casa`), apple-touch meta in `casa.html`. Brand
   is "One Roof"; icons are `public/roof-icon-*.png`. `public/sw.js` (registered
   in `main.tsx`) handles push AND offline app-shell caching — but
