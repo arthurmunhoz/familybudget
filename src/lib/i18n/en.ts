@@ -733,6 +733,7 @@ export const en = {
   'family.myNameHint': 'How your family sees you in the app.',
   // ── Modo Casa (src/casa) ──
   "casa.wakeNotice": "To hear “Hey Roof”, this device’s browser listens to the room — and may send the audio to its speech service (Google or Apple) while it waits. The Roof button works without this. Turn it on anyway?",
+  "casa.wakeNoticeLocal": "To hear “Hey Roof”, this device listens to the room. The call is recognised right here, without sending audio; only the request after it is sent to be turned into text. The Roof button works without this. Turn it on?",
   "casa.name": "Home Mode",
   "casa.pair.tagline": "The family hub, on a device that stays at home.",
   "casa.pair.step1": "On your phone, open One Roof",
@@ -997,6 +998,9 @@ export const en = {
   "ask.everyDays": "every {n} days",
   "ask.everyone": "Everyone",
   "ask.familyNoEdit": "I couldn't change {name}'s details — only they (or the household owner) can.",
+  "ask.familyAge": "{name} is {years} — birthday on {day}.",
+  "ask.familyEmpty": "{name} hasn’t filled in their profile yet.",
+  "ask.familyAll": "About {name}:",
   "ask.familyNone": "{name} hasn’t filled that in yet.",
   "ask.familyUpdated": "Updated {name}'s details.",
   "ask.familyWhat": "Which detail? I know sizes, blood type, allergies, phone and birthday.",

@@ -140,7 +140,7 @@ const ASSISTANT_SCHEMA = {
         'pet_log = RECORD a vet visit, vaccine, medication or grooming a pet of PETS had TODAY or on a past day — logging it, not scheduling it: "a Chloe tomou a antirrábica hoje, próxima em 1 ano", "a Lola tomou vacina hoje", "registra uma consulta da Lola", and also "marca uma consulta da Chloe (para) hoje" (said at the vet: marca = note it down). A pet named + today / a past day / no day → pet_log, never add_event; only a FUTURE day makes it add_event.',
         'pet_next = asks WHEN a pet\'s next vaccine / vet / medication / grooming / care is due ("quando é a próxima vacina da Lola?", "quais os próximos cuidados das cachorras?", "what care is coming up for the pets?").',
         'pet_weight = record a pet\'s weight ("a Lola está com 8 kg").',
-        'family_info = asks a stored detail about a family member (shoe size, blood type, allergies, phone, birthday...).',
+        'family_info = asks a stored detail about a family member (shoe size, blood type, allergies, phone, birthday...). Age ("quantos anos tem a Marina?", "how old is Leo?") → field birthday. Everything about someone ("o que você sabe sobre o Nei?", "tell me about Sam") → field "" with the person.',
         'family_update = CHANGE a stored detail of a family member ("o Léo agora calça 34", "meu telefone mudou para ...").',
         'birthdays = asks about the coming birthdays / anniversaries in the family.',
         'where_is = asks where a family member is, or whether they arrived somewhere ("onde está a Ana?", "o Léo já chegou na escola?").',
@@ -630,7 +630,9 @@ export type SchemaVariant = 'flat' | 'grouped'
 /** The assistant's model request — the ONE place its model settings live.
  *  Latency (review 2026-12-08, Vercel logs): ~18K of the ~20K input tokens
  *  are this fixed prefix (system + the output schema), so it is cached with
- *  the default 5-minute TTL — follow-ups in a conversation read it at 0.1x.
+ *  a 1-HOUR TTL (owner, 2026-12-18: the first question after 5 quiet minutes
+ *  paid ~1 s for a cache write; a 1 h write costs 2x instead of 1.25x) —
+ *  follow-ups read it at 0.1x.
  *  No keep-warm cron on purpose (owner's call: not worth a fixed monthly
  *  cost for the first request of a quiet stretch, which still takes ~7 s
  *  while the schema's compiled grammar is cold). */
@@ -641,7 +643,7 @@ export function assistantRequest(userContent: string, variant: SchemaVariant, ma
     // A slot-filling parse: no reasoning needed, and thinking would be most
     // of the bill. Disabled is accepted on Haiku 5.5 at effort <= high.
     thinking: { type: 'disabled' },
-    system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+    system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral', ttl: '1h' } }],
     messages: [{ role: 'user', content: userContent }],
     output_config: {
       effort: 'low',
@@ -960,6 +962,139 @@ async function speak(body: any, db: any, household: string | null, res: any) {
   }
 }
 
+// Modo Casa on Android (2026-12-18): the request after "Oi Casa" / a tap is
+// recorded by the PAGE (no Chrome recogniser — every start of that one plays a
+// system beep) and transcribed here. 16 kHz mono 16-bit WAV, base64. Plus only,
+// like the voice; metered as kind 'stt'.
+const STT_LANG: Record<string, string> = { pt: 'pt-BR', en: 'en-US', es: 'es-MX' }
+const STT_MAX_BYTES = 16000 * 2 * 15 + 44 // 15 s
+const STT_DAILY_CAP = 600 // per household per day, abuse ceiling
+const STT_USD_PER_SEC = 1 / 3600 // Azure standard, pay-as-you-go estimate
+
+async function listen(body: any, db: any, household: string | null, res: any) {
+  const key = process.env.AZURE_SPEECH_KEY
+  const region = process.env.AZURE_SPEECH_REGION || 'eastus'
+  if (!key || !db) return res.status(503).json({ error: 'stt_off' })
+  if (!household) return res.status(403).json({ error: 'no_household' })
+  const b64 = typeof body?.audio === 'string' ? body.audio : ''
+  const wav = b64 ? Buffer.from(b64, 'base64') : Buffer.alloc(0)
+  if (wav.length < 44 + 3200 || wav.length > STT_MAX_BYTES || wav.toString('ascii', 0, 4) !== 'RIFF') {
+    return res.status(400).json({ error: 'bad_audio' })
+  }
+  const lang = STT_LANG[body?.lang] ? body.lang : 'pt'
+  const t0 = Date.now()
+  const [{ data: plus, error: plusErr }, { data: gate, error: gateErr }] = await Promise.all([
+    db.rpc('household_is_plus', { p_household: household }),
+    db.rpc('ai_light_allowed', { p_household: household, p_kind: 'stt', p_cap: STT_DAILY_CAP }),
+  ])
+  // Fails CLOSED, like the voice: a paid Azure call.
+  if (plusErr || plus !== true) return res.status(plusErr ? 503 : 402).json({ error: plusErr ? 'plan_check' : 'plus_required' })
+  if (!gateErr && gate && gate.allowed === false) return res.status(429).json({ error: 'paused' })
+  const secs = (wav.length - 44) / 32000
+  const metered = Promise.resolve(db.rpc('ai_light_record', { p_household: household, p_kind: 'stt', p_cost: secs * STT_USD_PER_SEC })).catch(() => null)
+  try {
+    const r = await fetch(
+      `https://${region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${STT_LANG[lang]}&format=simple&profanity=raw`,
+      {
+        method: 'POST',
+        headers: {
+          'Ocp-Apim-Subscription-Key': key,
+          'Content-Type': 'audio/wav; codecs=audio/pcm; samplerate=16000',
+          Accept: 'application/json',
+        },
+        body: wav,
+      },
+    )
+    if (!r.ok) {
+      const why = (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)
+      console.error(JSON.stringify({ stt_error: r.status, region, reason: why || r.statusText }))
+      await metered
+      return res.status(502).json({ error: 'stt_failed', status: r.status })
+    }
+    const j: any = await r.json().catch(() => null)
+    await metered
+    const text = j?.RecognitionStatus === 'Success' && typeof j.DisplayText === 'string' ? j.DisplayText : ''
+    // Never logs the words.
+    console.log(JSON.stringify({ stt_ms: Date.now() - t0, secs: Math.round(secs * 10) / 10, status: j?.RecognitionStatus ?? null }))
+    return res.status(200).json({ text })
+  } catch (e) {
+    console.error(JSON.stringify({ stt_error: 'fetch', region, reason: String((e as Error)?.message ?? e).slice(0, 200) }))
+    await metered
+    return res.status(502).json({ error: 'stt_failed' })
+  }
+}
+
+// Live transcription (Android Modo Casa, 2026-12-18): the tablet streams the
+// request straight to Azure while it's spoken, so the text is ready ~0.3 s
+// after the last word instead of record → upload → transcribe (~3 s). This
+// hands out a 10-minute Azure token (never the key) — one per request, Plus
+// only, under the same 'stt' ceiling, metered at a nominal STT_TOKEN_SECS.
+const STT_TOKEN_SECS = 8
+
+async function sttToken(db: any, household: string | null, res: any) {
+  const key = process.env.AZURE_SPEECH_KEY
+  const region = process.env.AZURE_SPEECH_REGION || 'eastus'
+  if (!key || !db) return res.status(503).json({ error: 'stt_off' })
+  if (!household) return res.status(403).json({ error: 'no_household' })
+  const t0 = Date.now()
+  const [{ data: plus, error: plusErr }, { data: gate, error: gateErr }] = await Promise.all([
+    db.rpc('household_is_plus', { p_household: household }),
+    db.rpc('ai_light_allowed', { p_household: household, p_kind: 'stt', p_cap: STT_DAILY_CAP }),
+  ])
+  if (plusErr || plus !== true) return res.status(plusErr ? 503 : 402).json({ error: plusErr ? 'plan_check' : 'plus_required' })
+  if (!gateErr && gate && gate.allowed === false) return res.status(429).json({ error: 'paused' })
+  const metered = Promise.resolve(
+    db.rpc('ai_light_record', { p_household: household, p_kind: 'stt', p_cost: STT_TOKEN_SECS * STT_USD_PER_SEC }),
+  ).catch(() => null)
+  try {
+    const r = await fetch(`https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`, {
+      method: 'POST',
+      headers: { 'Ocp-Apim-Subscription-Key': key, 'Content-Length': '0' },
+    })
+    await metered
+    if (!r.ok) {
+      const why = (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)
+      console.error(JSON.stringify({ stt_error: r.status, region, reason: why || r.statusText, token: true }))
+      return res.status(502).json({ error: 'stt_failed' })
+    }
+    const token = await r.text()
+    console.log(JSON.stringify({ stt_token_ms: Date.now() - t0 }))
+    return res.status(200).json({ token, region })
+  } catch (e) {
+    console.error(JSON.stringify({ stt_error: 'fetch', region, reason: String((e as Error)?.message ?? e).slice(0, 200), token: true }))
+    await metered
+    return res.status(502).json({ error: 'stt_failed' })
+  }
+}
+
+// Roof warm-up (owner, 2026-12-18): the first question after a quiet spell
+// paid the prompt-cache write (~1 s) and, after ~24 h, the output schema's
+// grammar compile (~5 s). Plus apps call this when they open / come back to
+// the foreground (at most every ~50 min per device), so the family's first
+// real question finds both warm. A tiny real request on the SAME prefix
+// (system + schema) — ~$0.004 per warm-up. Not a cron: no fixed cost.
+async function warmAssistant(db: any, household: string | null, res: any) {
+  if (!db || !process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'off' })
+  if (!household) return res.status(403).json({ error: 'no_household' })
+  const { data: plus, error: plusErr } = await db.rpc('household_is_plus', { p_household: household })
+  if (plusErr || plus !== true) return res.status(plusErr ? 503 : 402).json({ error: plusErr ? 'plan_check' : 'plus_required' })
+  const t0 = Date.now()
+  try {
+    const variant: SchemaVariant = process.env.ASSISTANT_SCHEMA === 'flat' ? 'flat' : 'grouped'
+    const r: any = await new Anthropic().messages.create(assistantRequest('REQUEST: oi', variant, 64) as any)
+    const u = r?.usage ?? {}
+    const cost =
+      ((u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) * 0.1 + (u.cache_creation_input_tokens ?? 0) * 2) * HAIKU_55.in +
+      (u.output_tokens ?? 0) * HAIKU_55.out
+    await Promise.resolve(db.rpc('ai_light_record', { p_household: household, p_kind: 'assistant', p_cost: cost })).catch(() => null)
+    console.log(JSON.stringify({ warm_ms: Date.now() - t0, cr: u.cache_read_input_tokens ?? 0, cw: u.cache_creation_input_tokens ?? 0 }))
+    return res.status(200).json({ ok: true })
+  } catch (e) {
+    console.error(JSON.stringify({ warm_error: String((e as Error)?.message ?? e).slice(0, 200) }))
+    return res.status(502).json({ error: 'warm_failed' })
+  }
+}
+
 /** The `email` claim of a JWT, UNVERIFIED — only used to start the household
  *  lookup while /auth/v1/user verifies the token; the result is used only
  *  when the verified email matches. */
@@ -1021,6 +1156,10 @@ export default async function handler(req: any, res: any) {
   // base64). Plus only (the signup trial counts). Lives here because the
   // Vercel plan is at its function cap. Metered as kind 'voice'.
   if (req.query?.action === 'speak') return speak(req.body, db, household, res)
+  // Modo Casa on Android: a recorded request → text (Azure STT). See `listen`.
+  if (req.query?.action === 'listen') return listen(req.body, db, household, res)
+  if (req.query?.action === 'stt-token') return sttToken(db, household, res)
+  if (req.query?.action === 'assistant-warm') return warmAssistant(db, household, res)
 
   const { text } = req.body ?? {}
   if (!text || typeof text !== 'string' || !text.trim()) {

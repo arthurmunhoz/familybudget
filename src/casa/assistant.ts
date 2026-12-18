@@ -143,9 +143,29 @@ export interface AskEnv {
 /** The context the phone sends, minus money entries and documents (neither
  *  is done here; budget names stay so a money request is still READ as money
  *  and answered "on the phone", not mistaken for a list item). */
+// Budget names change rarely: fetched when Roof opens (prefetchContext) and
+// reused for 5 min, instead of a round trip between "you stopped talking" and
+// "the question leaves" (owner's video, 2026-12-18).
+let budgetNames: { at: number; names: Promise<string[]> } | null = null
+function fetchBudgetNames(): Promise<string[]> {
+  if (budgetNames && Date.now() - budgetNames.at < 5 * 60 * 1000) return budgetNames.names
+  const names = Promise.resolve(supabase.from('budgets').select('name'))
+    .then((r) => ((r.data ?? []) as { name: string }[]).map((b) => b.name))
+    .catch(() => {
+      budgetNames = null
+      return [] as string[]
+    })
+  budgetNames = { at: Date.now(), names }
+  return names
+}
+/** Roof is opening: get what a question needs ready. */
+export function prefetchContext(): void {
+  void fetchBudgetNames()
+}
+
 async function buildContext(env: AskEnv, text: string) {
   const { data, today, lang } = env
-  const budgets = await supabase.from('budgets').select('name')
+  const budgets = await fetchBudgetNames()
   const nameOf = (email: string | null) => data.members.find((m) => m.email === email)?.first ?? ''
   const occ = upcomingOccurrences(data.events, addDays(today, -3), 45).slice(0, 40)
   R.setEventRefs(occ)
@@ -157,7 +177,7 @@ async function buildContext(env: AskEnv, text: string) {
     lang,
     stores: data.stores.map((s) => s.name),
     members: data.members.map((m) => m.name),
-    budgets: ((budgets.data ?? []) as { name: string }[]).map((b) => b.name),
+    budgets,
     pets: data.pets.map((p) => p.name),
     petKinds: data.pets.filter((p) => p.species).map((p) => `${p.name} = ${p.species}`),
     // Same shape as the phone's petTasksLine: "everything" = the daily group only.
@@ -249,6 +269,13 @@ export function memberOptions(members: Member[], everyone?: string): PickOption[
 
 const shortDay = (iso: string, lang: string) => dateOf(iso).toLocaleDateString(LOCALE[lang as 'pt'], { weekday: 'short', day: 'numeric', month: 'short' })
 const timeOf = (ev: CalendarEvent, lang: string) => (ev.start_time && !ev.all_day ? formatTime(ev.start_time.slice(0, 5), LOCALE[lang as 'pt']) : '')
+
+/** Whole years from a YYYY-MM-DD birth date to `today` (ISO); null if not a full date. */
+function ageOn(birth: string, today: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(birth)) return null
+  const years = Number(today.slice(0, 4)) - Number(birth.slice(0, 4)) - (today.slice(5, 10) < birth.slice(5, 10) ? 1 : 0)
+  return years >= 0 && years < 130 ? years : null
+}
 
 function say(tone: Tone, title: string, extra: Partial<Done> = {}): Done {
   return { kind: 'done', tone, title, speak: title, check: false, ...extra }
@@ -1012,13 +1039,32 @@ export async function act(env: AskEnv, intent: Intent, full: boolean): Promise<O
 
     // ── family ───────────────────────────────────────────────────────────────
     case 'family_info': {
-      if (!intent.field) return say('family', t('ask.familyWhat'), { view: 'family' })
+      if (!intent.field && !intent.person) return say('family', t('ask.familyWhat'), { view: 'family' })
       const person = R.findMember(intent.person, data.members) ?? data.members.find((m) => m.email === me.email) ?? null
       if (!person) return say('family', t('ask.whoNotFound', { name: intent.person }))
       const row = await R.familyRow(person.email)
+      const name = person.first
+      const fmtBday = (iso: string) => dateOf(iso).toLocaleDateString(LOCALE[lang as 'pt'], { day: 'numeric', month: 'long' })
+      const showVal = (f: string, v: string) => (f === 'birthday' && /^\d{4}-\d{2}-\d{2}/.test(v) ? fmtBday(v.slice(0, 10)) : v)
+      // "O que você sabe sobre o Nei?" — everything filled in, or say it's empty
+      // (it used to ask "which detail?"; owner, 2026-12-18).
+      if (!intent.field) {
+        const filled = Object.keys(FIELD_LABEL).filter((f) => String(row?.[f as keyof typeof row] ?? '').trim())
+        if (!filled.length) return say('family', t('ask.familyEmpty', { name }), { view: 'family' })
+        const rows = filled.map((f) => {
+          const v = String(row?.[f as keyof typeof row])
+          return { emoji: '👤', title: t(FIELD_LABEL[f]), sub: f === 'birthday' && ageOn(v, today) != null ? t('ask.familyAge', { name, years: ageOn(v, today)!, day: showVal(f, v) }) : showVal(f, v) }
+        })
+        const spoken = filled.map((f) => `${t(FIELD_LABEL[f])}: ${showVal(f, String(row?.[f as keyof typeof row]))}`).join('. ')
+        return say('family', t('ask.familyAll', { name }), { rows, speak: `${t('ask.familyAll', { name })} ${spoken}.`, view: 'family' })
+      }
       const value = row?.[intent.field]
+      if (!value) return say('family', t('ask.familyNone', { name }), { view: 'family' })
+      // Birthday: the age too ("qual a idade da Marina?" got just the date).
+      const age = intent.field === 'birthday' ? ageOn(String(value), today) : null
+      if (age != null) return say('family', t('ask.familyAge', { name, years: age, day: showVal('birthday', String(value)) }), { view: 'family' })
       const label = t(FIELD_LABEL[intent.field])
-      return say('family', value ? `${label} — ${person.first}: ${value}` : t('ask.familyNone', { name: person.first }), { view: 'family' })
+      return say('family', `${label} — ${name}: ${showVal(intent.field, String(value))}`, { view: 'family' })
     }
     case 'family_update': {
       if (!intent.field) return say('family', t('ask.familyWhat'))
@@ -1239,4 +1285,33 @@ export function summarize(o: Outcome): string {
   if (o.kind === 'bye') return o.text
   if (o.kind === 'open') return o.say || `open ${o.target}`
   return 'capabilities'
+}
+
+// Roof warm-up (owner, 2026-12-18): when Modo Casa opens, comes back to the
+// foreground, or is touched after a quiet spell, ask the server to warm Roof's
+// model cache (Plus only, checked there), so the first question doesn't pay
+// the cold start (~1–6 s). At most every 50 min per device.
+const WARM_KEY = 'roof.warmAt'
+const WARM_EVERY_MS = 50 * 60 * 1000
+export function warmRoof(): void {
+  try {
+    const last = Number(localStorage.getItem(WARM_KEY) ?? 0)
+    if (Date.now() - last < WARM_EVERY_MS) return
+    localStorage.setItem(WARM_KEY, String(Date.now()))
+  } catch {
+    return
+  }
+  void (async () => {
+    try {
+      const { data } = await supabase.auth.getSession()
+      const token = data.session?.access_token
+      if (!token) return localStorage.removeItem(WARM_KEY)
+      await fetch(`${API_BASE}/api/suggest-ping?action=assistant-warm`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    } catch {
+      /* best-effort */
+    }
+  })()
 }

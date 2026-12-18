@@ -723,6 +723,7 @@ export const es: Record<keyof typeof en, string> = {
   'family.myNameHint': 'Así te ve tu familia en la app.',
   // ── Modo Casa (src/casa) ──
   "casa.wakeNotice": "Para oír “Oye Casa”, el navegador de este dispositivo escucha el ambiente — y puede enviar el audio a su servicio de voz (Google o Apple) mientras espera. El botón de Roof funciona sin esto. ¿Activarlo de todos modos?",
+  "casa.wakeNoticeLocal": "Para oír “Oye Casa”, este dispositivo escucha el ambiente. La llamada se reconoce aquí mismo, sin enviar audio; solo el pedido que viene después se envía para pasarlo a texto. El botón de Roof funciona sin esto. ¿Activarlo?",
   "casa.name": "Modo Casa",
   "casa.pair.tagline": "La central de la familia, en un dispositivo que se queda en casa.",
   "casa.pair.step1": "En el celular, abre One Roof",
@@ -987,6 +988,9 @@ export const es: Record<keyof typeof en, string> = {
   "ask.everyDays": "cada {n} días",
   "ask.everyone": "Todos",
   "ask.familyNoEdit": "No pude cambiar los datos de {name} — solo esa persona (o quien administra la casa) puede.",
+  "ask.familyAge": "{name} tiene {years} años — cumpleaños el {day}.",
+  "ask.familyEmpty": "{name} todavía no completó su perfil.",
+  "ask.familyAll": "Sobre {name}:",
   "ask.familyNone": "{name} todavía no completó eso.",
   "ask.familyUpdated": "Actualicé los datos de {name}.",
   "ask.familyWhat": "¿Qué dato? Sé tallas, grupo sanguíneo, alergias, teléfono y cumpleaños.",

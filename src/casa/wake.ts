@@ -29,6 +29,13 @@ const WAKE = new RegExp(
   `(?:^|\\s)(?:${CALL_STRONG}\\s+(?:${NAME}|${SOUNDS_LIKE})|${CALL_WEAK}\\s+${NAME})(?:\\s|$)|^(?:roof|rufi|rufe|rufy|roofie|roofy)(?:\\s|$)|(?:^|\\s)${CASA_CALL}\\s+casa(?:\\s|$)`,
 )
 
+/** Did a transcript hear the "Oi Casa" call itself (any greeting + "casa")?
+ *  Android's on-device spotter opens Roof; Azure's transcript of the same
+ *  audio must agree before a request is acted on (a synthetic chat opened
+ *  Roof and nearly booked "visitar a vovó", 2026-12-18). */
+const CASA_ONLY = new RegExp(`(?:^|\\s)${CASA_CALL}\\s+casa(?:\\s|$)`)
+export const heardCasaCall = (text: string): boolean => CASA_ONLY.test(fold(text))
+
 const FILLERS = new Set(['er', 'err', 'erm', 'uh', 'uhh', 'um', 'umm', 'hum', 'hm', 'hmm', 'ah', 'ahn', 'eh', 'e', 'a', 'o', 'oh', 'ai', 'ei', 'hey', 'ok', 'okay', 'roof', 'ne', 'tipo', 'entao', 'bom'])
 
 /** `text` with only filler words → '' (nothing to send); else `text`. */
@@ -160,8 +167,12 @@ export function joinResults(parts: string[]): string {
 export type EarsState = 'off' | 'waiting' | 'hearing' | 'capturing' | 'unsupported' | 'denied'
 
 export interface EarsHandlers {
-  /** The call was heard: open listening (the chime is the caller's). */
-  onWake: () => void
+  /** The call was heard: open listening (the chime is the caller's).
+   *  `quiet`: heard but not confirmed yet (LocalEars) — no chime until
+   *  `onWakeConfirmed`; `onWakeCancelled` = it wasn't the call, close quietly. */
+  onWake: (quiet?: boolean) => void
+  onWakeConfirmed?: () => void
+  onWakeCancelled?: () => void
   /** What has been said for the request so far. */
   onHeard: (text: string) => void
   /** A pause after words (or ~7 s of nothing): the request ('' = nothing). */

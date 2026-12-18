@@ -935,3 +935,23 @@ html:has(.casa-root) {
 .casa-side .s-family.s-family-grow {
   flex: 1 0 auto;
 }
+
+/* Android with "Oi Casa" on (Roof.tsx): the looping background animations
+   hold still so the on-device detector keeps up with the voice. ONLY the
+   infinite ones: pausing everything froze the entrance animations (which
+   start at opacity 0) and left the screen blank. Roof's panel still moves. */
+.casa-still [class*='casa-wx-'],
+.casa-still .casa-colon,
+.casa-still .casa-orb,
+.casa-still .casa-orb-counter,
+.casa-still .casa-aurora i,
+.casa-still .casa-breathe,
+.casa-still .casa-breathe-slow,
+.casa-still .casa-shimmer,
+.casa-still .casa-window-glow {
+  animation-play-state: paused !important;
+}
+.casa-still .casa-roof-live,
+.casa-still .casa-roof-live * {
+  animation-play-state: running !important;
+}

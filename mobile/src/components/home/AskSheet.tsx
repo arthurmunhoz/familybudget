@@ -1210,15 +1210,29 @@ export function AskSheet({
         return { kind: 'pets', p: await petsDue(today, intent.pet, intent.view === 'overdue' ? 'overdue' : undefined) }
       }
       case 'family_info': {
-        if (!intent.field) return { kind: 'family', text: t('ask.familyWhat') }
+        if (!intent.field && !intent.person) return { kind: 'family', text: t('ask.familyWhat') }
         const { person, row } = await familyInfo(intent.person, me, profiles)
         const name = person?.display_name.split(' ')[0] ?? ''
-        const value = row?.[intent.field]
-        const label = t(FIELD_LABEL[intent.field])
-        return {
-          kind: 'family',
-          text: value ? `${label} — ${name}: ${value}` : t('ask.familyNone', { name }),
+        const bday = (v: string) =>
+          /^\d{4}-\d{2}-\d{2}/.test(v) ? new Date(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10))).toLocaleDateString(locale, { day: 'numeric', month: 'long' }) : v
+        const ageOf = (v: string): number | null => {
+          if (!/^\d{4}-\d{2}-\d{2}/.test(v)) return null
+          const y = Number(today.slice(0, 4)) - Number(v.slice(0, 4)) - (today.slice(5, 10) < v.slice(5, 10) ? 1 : 0)
+          return y >= 0 && y < 130 ? y : null
         }
+        const line = (f: FamilyField, v: string) => {
+          const age = f === 'birthday' ? ageOf(v) : null
+          return age != null ? t('ask.familyAge', { name, years: age, day: bday(v) }) : `${t(FIELD_LABEL[f])}: ${f === 'birthday' ? bday(v) : v}`
+        }
+        // "O que você sabe sobre o Nei?" — everything filled in (owner, 2026-12-18).
+        if (!intent.field) {
+          const filled = (Object.keys(FIELD_LABEL) as FamilyField[]).filter((f) => String(row?.[f] ?? '').trim())
+          if (!filled.length) return { kind: 'family', text: t('ask.familyEmpty', { name }) }
+          return { kind: 'family', text: [t('ask.familyAll', { name }), ...filled.map((f) => line(f, String(row?.[f])))].join('\n') }
+        }
+        const value = row?.[intent.field]
+        if (!value) return { kind: 'family', text: t('ask.familyNone', { name }) }
+        return { kind: 'family', text: intent.field === 'birthday' ? line('birthday', String(value)) : `${t(FIELD_LABEL[intent.field])} — ${name}: ${value}` }
       }
       case 'split_bill': {
         if (intent.mode === 'items') {

@@ -7,11 +7,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, ChevronRight, Eye, Keyboard, Mic, MicOff, SendHorizontal, Undo2, X } from 'lucide-react'
 import { useI18n } from '../hooks/useI18n'
-import { act, localClose, localOpen, summarize, understand, type AnswerRow, type AskEnv, type Done, type OpenTarget, type Outcome, type PendingMoney, type Tone } from './assistant'
+import { act, localClose, localOpen, summarize, understand, warmRoof, prefetchContext, type AnswerRow, type AskEnv, type Done, type OpenTarget, type Outcome, type PendingMoney, type Tone } from './assistant'
 import type { HubData } from './data'
 import { chime, speak, stopSpeaking, tick } from './sound'
 import { CheckMark, Grow, Orb, PlusTag, type GrowHandle } from './ui'
 import { isGoodbye, RoofEars, speechSupported, wakeWordSupported, type EarsState } from './wake'
+import { LocalEars, localEarsWanted, localWakeLang } from './localEars'
 import { clockAsk, isNo, isRepeatAsk, isUndoAsk, isYes, pickByVoice } from './talk'
 import { track } from '../lib/analytics'
 import { Capabilities, isCapabilitiesAsk, nextTip, type Tip } from './roofTips'
@@ -79,7 +80,9 @@ export default function Roof({
   onOpenChange?: (open: boolean) => void
 }) {
   const { t, lang } = useI18n()
-  const supported = speechSupported()
+  // Android: the page's own ears (no Chrome recogniser = no system beeps).
+  const local = localEarsWanted()
+  const supported = local || speechSupported()
   // OFF until the family turns it on: a browser's recogniser may send the
   // room's audio to its speech service while it waits for "Ei Roof" (the
   // phone app listens on-device only). Turning it on says so first.
@@ -98,17 +101,40 @@ export default function Roof({
   const [text, setText] = useState('')
   const dock = useRef<HTMLDivElement>(null)
   const grow = useRef<GrowHandle>(null)
-  const earsRef = useRef<RoofEars | null>(null)
+  const earsRef = useRef<RoofEars | LocalEars | null>(null)
   const openRef = useRef(false)
   const history = useRef<{ q: string; a: string }[]>([])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const viaVoice = useRef(false)
   const closing = useRef(false)
-  // No "Oi Casa" on Android: Chrome there ends a session after ~5 s of
-  // silence and every restart plays an unmutable system beep — a pair every
-  // ~6 s in a quiet room (owner, 2026-12-17). Roof opens with a tap there.
-  const wakeOffered = wakeWordSupported()
+  // Android: Chrome's recogniser beeps on every (re)start, so "Oi Casa" is
+  // spotted on the device instead (LocalEars, pt only — a tap elsewhere).
+  const wakeOffered = local ? localWakeLang(lang) : wakeWordSupported()
   const armed = full && supported && wakeOffered && !muted && !hidden
+  // Android with "Oi Casa" on: the ambient animations (sky, sun, clock colon,
+  // the dock's orb) took ~60% of the tablet's CPU and put the on-device
+  // detector ~1.5 s behind the voice — they stand still while it listens.
+  // Roof's own panel keeps moving (casa-roof-live).
+  useEffect(() => {
+    if (!(local && armed)) return
+    const root = document.documentElement
+    root.classList.add('casa-still')
+    return () => root.classList.remove('casa-still')
+  }, [local, armed])
+  // Warm Roof's model cache on open, on return, and on a touch after a quiet
+  // spell (warmRoof throttles to once per 50 min).
+  useEffect(() => {
+    warmRoof()
+    const again = () => {
+      if (document.visibilityState === 'visible') warmRoof()
+    }
+    document.addEventListener('visibilitychange', again)
+    window.addEventListener('pointerdown', again)
+    return () => {
+      document.removeEventListener('visibilitychange', again)
+      window.removeEventListener('pointerdown', again)
+    }
+  }, [])
   const openCb = useRef(onOpenChange)
   openCb.current = onOpenChange
   useEffect(() => openCb.current?.(open), [open])
@@ -148,6 +174,7 @@ export default function Roof({
 
   const openStage = useCallback((first: Stage) => {
     clearTimer()
+    prefetchContext()
     setTip(nextTip())
     setOrigin(dock.current?.getBoundingClientRect() ?? null)
     setStage(first)
@@ -346,16 +373,33 @@ export default function Roof({
   // ── the ears ───────────────────────────────────────────────────────────────
 
   const noop = () => {}
-  const handlers = useRef<{ onWake: () => void; onHeard: (s: string) => void; onDone: (s: string) => void }>({
+  const handlers = useRef<{
+    onWake: (quiet?: boolean) => void
+    onWakeConfirmed: () => void
+    onWakeCancelled: () => void
+    onHeard: (s: string) => void
+    onDone: (s: string) => void
+  }>({
     onWake: noop,
+    onWakeConfirmed: noop,
+    onWakeCancelled: noop,
     onHeard: noop,
     onDone: noop,
   })
   handlers.current.onWake = () => {
+    // The chime plays as Roof opens, even on Android where the call is still
+    // being confirmed (owner, 2026-12-18: people wait for it before talking,
+    // and it came 1.6 s after the panel). Look-alike calls ("Oi Roof") are
+    // already rejected by the detector, so an unconfirmed open is rare.
     chime('start')
     viaVoice.current = true
     if (!openRef.current) openStage({ k: 'listen' })
     else setStage({ k: 'listen' })
+  }
+  // Android (LocalEars): opened on a not-yet-confirmed call.
+  handlers.current.onWakeConfirmed = noop
+  handlers.current.onWakeCancelled = () => {
+    if (openRef.current && stageK.current === 'listen') void close()
   }
   handlers.current.onHeard = (s: string) => {
     if (!openRef.current) return
@@ -376,8 +420,11 @@ export default function Roof({
 
   useEffect(() => {
     if (!supported) return
-    const e = new RoofEars(lang, {
-      onWake: () => handlers.current.onWake(),
+    const Ears = local ? LocalEars : RoofEars
+    const e = new Ears(lang, {
+      onWake: (quiet) => handlers.current.onWake(quiet),
+      onWakeConfirmed: () => handlers.current.onWakeConfirmed(),
+      onWakeCancelled: () => handlers.current.onWakeCancelled(),
       onHeard: (s) => handlers.current.onHeard(s),
       onDone: (s) => handlers.current.onDone(s),
       onState: setEars,
@@ -426,7 +473,7 @@ export default function Roof({
   function toggleMute() {
     const next = !muted
     if (!next && lsGet(WAKE_KEY + '.ok') !== '1') {
-      if (!window.confirm(t('casa.wakeNotice'))) return
+      if (!window.confirm(t(local ? 'casa.wakeNoticeLocal' : 'casa.wakeNotice'))) return
       lsSet(WAKE_KEY + '.ok', '1')
     }
     setMuted(next)
@@ -653,7 +700,7 @@ function RoofStage({
   }, [stage.k])
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="casa-roof-live relative flex h-full flex-col">
       {listening ? <div className="casa-listen-edge" aria-hidden /> : null}
       <header className="flex shrink-0 items-center gap-4 px-[clamp(16px,3vw,2rem)] pt-[clamp(12px,3dvh,1.75rem)]">
         <Orb size={52} live={listening} />

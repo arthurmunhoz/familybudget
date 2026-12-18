@@ -567,6 +567,33 @@ export function setGapContext(c: { via: 'voice' | 'typed'; screen: string; prev:
   gapCtx = { ...c, where: 'phone' }
 }
 
+// Roof warm-up (owner, 2026-12-18): when the app opens or comes back, a Plus
+// household asks the server to warm Roof's model cache, so the family's first
+// question doesn't pay the cold start (~1–6 s). At most every 50 min per app
+// run. Server: api/suggest-ping.ts `assistant-warm`.
+const WARM_EVERY_MS = 50 * 60 * 1000
+let lastWarm = 0
+export function warmRoof(): void {
+  if (!API_BASE || Date.now() - lastWarm < WARM_EVERY_MS) return
+  lastWarm = Date.now()
+  void (async () => {
+    try {
+      const { data } = await supabase.auth.getSession()
+      const token = data.session?.access_token
+      if (!token) {
+        lastWarm = 0
+        return
+      }
+      await fetch(`${API_BASE}/api/suggest-ping?action=assistant-warm`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    } catch {
+      /* best-effort */
+    }
+  })()
+}
+
 export function reportGap(intent: string, reason: string, lang: string): void {
   if (!API_BASE) return
   void (async () => {

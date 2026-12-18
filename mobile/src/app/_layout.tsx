@@ -36,6 +36,7 @@ import { useLocationSync } from '@/hooks/useLocationSync';
 import { useSyncPushToken } from '@/hooks/useSyncPushToken';
 import { usePetReminders } from '@/hooks/usePetReminders';
 import { useEventReminders } from '@/hooks/useEventReminders';
+import { useRoofWarmup } from '@/hooks/useRoofWarmup';
 import { ThemePrefProvider, useThemePref } from '@/theme/theme-pref';
 import { SchemePrefProvider, useSchemePref } from '@/theme/scheme-pref';
 import { GLASS, GlassWash } from '@/theme/glass';
@@ -115,6 +116,7 @@ function Chrome() {
   // Pet routine reminders: local notifications, re-synced on login/foreground.
   usePetReminders();
   useEventReminders();
+  useRoofWarmup();
   return (
     <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
       <AnalyticsBridge />

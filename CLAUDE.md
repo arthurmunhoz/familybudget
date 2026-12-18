@@ -63,9 +63,30 @@ this doc is the contract for every agent that follows you.
   beeped after everything said in the room (tried and reverted 2026-12-17).
   Even continuous, Chrome Android ENDS a session after ~5 s of silence, so the
   always-on "Oi Casa" listener restarted (= beeped) every ~6 s in a quiet room.
-  So the wake word is OFF on Android (`wakeWordSupported()` in wake.ts): Roof
-  opens with a tap there and the dock hides its mic switch; iPad / desktop keep
-  "Oi Casa". The dock is two rows (orb + Roof + switch, then the status line
+  So Android does NOT use Chrome's recogniser at all (2026-12-18):
+  `src/casa/localEars.ts` (`LocalEars`, chosen by `localEarsWanted()` in
+  Roof.tsx; a device with `localStorage casa.localEars=0` falls back to Chrome
+  with no wake word) keeps its OWN mic open — no beeps — and:
+  - spots "Oi Casa" on-device with Vosk (`vosk-browser`, UMD `public/vosk/`,
+    pt model `/vosk/pt-0.3.tar.gz`; pt only, other languages tap to talk). The
+    grammar carries look-alikes (`oi rua`, `oi rosa`…) ON PURPOSE so "Oi Roof"
+    doesn't open it. The decoder runs ~0.7x realtime on a cheap tablet, so it
+    decodes only the START of each phrase (`CALL_WINDOW_MS`) and SKIPS phrases
+    while behind (`MAX_BACKLOG`) — room talk once queued ~10 s of audio and the
+    next call opened 10 s late. Removing the recognizer does NOT drop its queue.
+  - opens Roof on the PARTIAL "oi casa" (chime at once), then the request is
+    streamed live to Azure STT (`microsoft-cognitiveservices-speech-sdk`, lazy
+    chunk) with a token from `/api/suggest-ping?action=stt-token` (Plus only,
+    cached 8 min); the connection is pre-opened on any "oi" partial. Fallback:
+    the batch `?action=listen`. Azure's transcript must ALSO contain the call
+    (`heardCasaCall`) or Roof closes quietly — the spotter alone mis-fired on
+    chat and nearly booked an event. The audio sent starts at the phrase that
+    held the call (`callAudio()`), not the latest voiced stretch.
+  - `.casa-still` on `<html>` pauses the looping background animations while
+    it listens (they starved the decoder); never pause entrance animations —
+    they sit at opacity 0 and the screen goes blank.
+  iPad / desktop keep Chrome/Safari's recogniser and "Oi Casa" via wake.ts.
+  The dock is two rows (orb + Roof + switch, then the status line
   full width, up to 2 lines) — no arrow button, the whole card opens Roof.
 - PWA: `public/manifest.webmanifest` (`start_url` `/casa`), apple-touch meta in `casa.html`. Brand
   is "One Roof"; icons are `public/roof-icon-*.png`. `public/sw.js` (registered
@@ -102,7 +123,9 @@ api/scan-bill.ts           Itemized bill photo → line items + tax/tip (Claude 
 api/send-digest.ts         Daily Vercel-Cron push digest (pets + dates)
                            + ?action=doc-thumb: a PDF's first page → its thumb/preview JPEGs
 api/send-ping.ts         Push a household ping to everyone but the sender
-api/suggest-ping.ts      Free text → {kind,emoji,message} ping (Claude)
+api/suggest-ping.ts      Free text → {kind,emoji,message} ping (Claude); also Roof:
+                         the assistant parse, ?action=listen (batch STT),
+                         ?action=stt-token (Azure token), ?action=assistant-warm
 api/widget.ts            iOS Home-Screen widget backend, per-device token (not a session).
                          ?action=nudge (send a nudge) | ?action=today (agenda, so the
                          Today widget self-refreshes with the app closed)
@@ -424,7 +447,10 @@ off the moment they ack (optimistic + Realtime).
 - **Roof latency (2026-12-08, from the `roof_ms` Vercel logs):** ~18K of the
   assistant's ~20K input tokens are the fixed system + output schema, so
   `assistantRequest()` (the ONE builder for the parse) caches the system with
-  the default 5-min TTL. A schema's compiled grammar only lives ~24 h after its
+  a 1-HOUR TTL (owner, 2026-12-18; a 1 h write costs 2x, ~$0.004). Plus
+  clients warm it themselves: `warmRoof()` (web `src/casa/assistant.ts`,
+  mobile `useRoofWarmup`) POSTs `?action=assistant-warm` on open/foreground,
+  at most every 50 min — that's client-driven, NOT the cron below. A schema's compiled grammar only lives ~24 h after its
   last use, so the first request after a quiet day takes ~7 s, not ~2 s — a
   keep-warm cron was built and REMOVED on purpose (owner: not worth a fixed
   monthly cost); don't re-add it without asking. The handler verifies the JWT
