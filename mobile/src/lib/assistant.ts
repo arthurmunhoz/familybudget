@@ -6,6 +6,7 @@
 //    stays the boundary — the server never writes household data for this.
 // Anything that reaches OTHER people (a nudge) is never done straight away: the
 // sheet shows it and waits for a tap. Writes come back with what Undo needs.
+import { quickIntent } from '@/lib/assistantQuick'
 import { isUndoAsk } from './assistantTalk'
 import { supabase } from './supabase'
 import { STORE_CATALOG } from './stores'
@@ -220,7 +221,8 @@ type ServerReply =
   | { kind: 'unsupported'; name: string }
   | { kind: 'offline' }
 
-export type Source = 'server' | 'local' | 'asked' | 'none'
+/** 'quick' = a whole-sentence match that needs no model (assistantQuick). */
+export type Source = 'server' | 'local' | 'asked' | 'none' | 'quick'
 
 /** understand() plus where the answer came from (for gap logging). */
 export async function understandWithSource(
@@ -230,6 +232,10 @@ export async function understandWithSource(
   // "Desfaz isso" is answered here, before the server: an older server filed
   // it as remove_items — a WRITE (review M9). Instant and nothing spent.
   if (isUndoAsk(text)) return { intent: { intent: 'undo_last' }, source: 'local' }
+  // "O que tem na lista de compras?" — the most asked thing, read out with
+  // no round trip (2026-12-21).
+  const quick = quickIntent(text, ctx.stores)
+  if (quick) return { intent: quick, source: 'quick' }
   const r = await askServer(text, ctx)
   // Out of free requests this month: say so (with the way to Plus) — the
   // local regexes don't stand in for the assistant.

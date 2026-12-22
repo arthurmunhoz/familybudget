@@ -7,9 +7,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, ChevronRight, Eye, Keyboard, Mic, MicOff, SendHorizontal, Undo2, X } from 'lucide-react'
 import { useI18n } from '../hooks/useI18n'
-import { act, localClose, localOpen, summarize, understand, warmRoof, prefetchContext, type AnswerRow, type AskEnv, type Done, type OpenTarget, type Outcome, type PendingMoney, type Tone } from './assistant'
+import { act, localClose, localOpen, summarize, understand, warmRoof, prefetchContext, type AnswerRow, type AskEnv, type Done, type OpenTarget, type Outcome, type PendingMoney, type Tone, type Understood } from './assistant'
 import type { HubData } from './data'
 import { chime, speak, stopSpeaking, tick } from './sound'
+import { quickIntent, sameWords, wordCount } from './quick'
 import { CheckMark, Grow, Orb, PlusTag, type GrowHandle } from './ui'
 import { isGoodbye, RoofEars, speechSupported, wakeWordSupported, type EarsState } from './wake'
 import { LocalEars, localEarsWanted, localWakeLang } from './localEars'
@@ -51,6 +52,9 @@ type Stage =
   | { k: 'pick'; o: Extract<Outcome, { kind: 'pick' }> }
   | { k: 'undone' }
   | { k: 'caps' }
+
+/** Words unchanged for this long are sent to be understood ahead of the end. */
+const SPEC_STABLE_MS = 350
 
 export default function Roof({
   data,
@@ -144,6 +148,20 @@ export default function Roof({
   // What Roof last showed: "sim" / "o segundo" / "desfaz isso" answer IT.
   const lastDone = useRef<Done | null>(null)
   const pendingPick = useRef<Extract<Outcome, { kind: 'pick' }> | null>(null)
+  // The request is sent to be understood as soon as its words stop changing,
+  // without waiting for the pause that ends it (round 3, 2026-12-21): when
+  // the final text is the same words, that answer is already on its way.
+  // At most 2 per request; never while Roof waits for an answer to its own
+  // question (those are settled here), never for what `quickIntent` settles.
+  const spec = useRef<{ text: string; p: Promise<Understood> } | null>(null)
+  const specTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const specCount = useRef(0)
+  const dropSpec = () => {
+    if (specTimer.current) clearTimeout(specTimer.current)
+    specTimer.current = null
+    spec.current = null
+    specCount.current = 0
+  }
   const stageK = useRef<Stage['k']>('listen')
   stageK.current = stage.k
   const askRef = useRef<(q: string) => Promise<void>>(async () => {})
@@ -157,6 +175,7 @@ export default function Roof({
     if (!openRef.current || closing.current) return
     closing.current = true
     clearTimer()
+    dropSpec()
     stopSpeaking()
     earsRef.current?.pause()
     await grow.current?.close()
@@ -281,6 +300,9 @@ export default function Roof({
     async (q: string) => {
       const env = envRef.current!
       clearTimer()
+      // What was sent ahead while the words were still coming (see `spec`).
+      const ahead = spec.current
+      dropSpec()
       const plain = (title: string): Done => ({ kind: 'done', tone: 'orb', title, speak: title, check: false })
       // One usage event per request: what it was, never what was said.
       const note = (intent: string, ok = true) => track('roof.asked', { meta: { intent, via: viaVoice.current ? 'voice' : 'typed', where: 'casa', ok } })
@@ -349,7 +371,22 @@ export default function Roof({
       }
       setStage({ k: 'think', q })
       setHeard(q)
-      const u = await understand(env, q)
+      // The whole list, read out: no model needed (quick.ts).
+      const quick = quickIntent(q, env.data.stores.map((x) => x.name))
+      if (quick) {
+        note(quick.intent)
+        let o: Outcome
+        try {
+          o = await act(env, quick, full)
+        } catch {
+          o = plain(t('casa.roof.failed'))
+        }
+        await show(o, q)
+        return
+      }
+      const early = ahead && sameWords(ahead.text, q) ? ahead.p : null
+      // An early answer that failed (offline, a blip) is asked again.
+      const u = early ? await early.then((r) => (r.ok ? r : understand(env, q))) : await understand(env, q)
       note(u.ok ? u.intent.intent : u.reason, u.ok && u.intent.intent !== 'unknown')
       if (!openRef.current) return
       let o: Outcome
@@ -405,6 +442,18 @@ export default function Roof({
     if (!openRef.current) return
     setHeard(s)
     setStage((st) => (st.k === 'answer' || st.k === 'listen' ? { k: 'listen' } : st))
+    if (specTimer.current) clearTimeout(specTimer.current)
+    specTimer.current = null
+    const env = envRef.current
+    if (!env || !full || pendingPick.current || specCount.current >= 2 || wordCount(s) < 3) return
+    if (spec.current && sameWords(spec.current.text, s)) return
+    if (quickIntent(s, env.data.stores.map((x) => x.name))) return
+    specTimer.current = setTimeout(() => {
+      specTimer.current = null
+      if (!openRef.current || stageK.current !== 'listen' || pendingPick.current) return
+      specCount.current++
+      spec.current = { text: s, p: understand(env, s) }
+    }, SPEC_STABLE_MS)
   }
   handlers.current.onDone = (req: string) => {
     if (!openRef.current) return

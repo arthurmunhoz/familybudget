@@ -1054,6 +1054,7 @@ function speakable(raw: string): string {
 const xmlEscape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 
+const voiceRefusedUntil = new Map<string, number>()
 async function speak(body: any, db: any, household: string | null, res: any) {
   const key = process.env.AZURE_SPEECH_KEY
   const region = process.env.AZURE_SPEECH_REGION || 'eastus'
@@ -1067,29 +1068,16 @@ async function speak(body: any, db: any, household: string | null, res: any) {
 
   if (!db) return res.status(503).json({ error: 'voice_off' })
   if (!household) return res.status(403).json({ error: 'no_household' })
-  // Plus gate: an explicit "no" blocks; spoken replies cost real money per call.
-  // The two checks run TOGETHER (2026-11-22): every round trip here is time
-  // the answer sits on screen with no voice.
+  // Azure starts AT ONCE, while the plan and the ceiling are checked (round
+  // 3, 2026-12-21: the gate was ~115 ms of silence before every reply). A
+  // refused household's audio is dropped, and for the next minute its
+  // requests wait for the checks first, so "no" costs one synthesis at most.
   const t0 = Date.now()
-  const [{ data: plus, error: plusErr }, { data: gate, error: gateErr }] = await Promise.all([
-    db.rpc('household_is_plus', { p_household: household }),
-    db.rpc('ai_light_allowed', { p_household: household, p_kind: 'voice', p_cap: VOICE_DAILY_CAP }),
-  ])
-  // Fails CLOSED: the voice is a paid Azure call, so a broken plan check
-  // must not hand it to everyone.
-  if (plusErr || plus !== true) return res.status(plusErr ? 503 : 402).json({ error: plusErr ? 'plan_check' : 'plus_required' })
-  if (!gateErr && gate && gate.allowed === false) return res.status(429).json({ error: 'paused' })
-  const tGate = Date.now()
-
   const ssml =
     `<speak version='1.0' xml:lang='${XML_LANG[lang]}' xmlns='http://www.w3.org/2001/10/synthesis'>` +
     `<voice name='${ROOF_VOICES[lang]}'><lang xml:lang='${XML_LANG[lang]}'>${xmlEscape(text)}</lang></voice></speak>`
-  // Metered WHILE Azure works, not after it (one round trip less before the
-  // audio leaves). A failed synthesis is then counted too — it's an abuse
-  // ceiling and a cost estimate, and failures are rare.
-  const metered = Promise.resolve(db.rpc('ai_light_record', { p_household: household, p_kind: 'voice', p_cost: text.length * VOICE_USD_PER_CHAR })).catch(() => null)
-  try {
-    const r = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+  const synth = () =>
+    fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
       method: 'POST',
       headers: {
         'Ocp-Apim-Subscription-Key': key,
@@ -1099,22 +1087,62 @@ async function speak(body: any, db: any, household: string | null, res: any) {
       },
       body: ssml,
     })
+  const eager = !((voiceRefusedUntil.get(household) ?? 0) > Date.now())
+  const early = eager ? synth() : null
+  early?.catch(() => null)
+  const [{ data: plus, error: plusErr }, { data: gate, error: gateErr }] = await Promise.all([
+    db.rpc('household_is_plus', { p_household: household }),
+    db.rpc('ai_light_allowed', { p_household: household, p_kind: 'voice', p_cap: VOICE_DAILY_CAP }),
+  ])
+  // Fails CLOSED: the voice is a paid Azure call, so a broken plan check
+  // must not hand it to everyone.
+  const paused = !gateErr && gate && gate.allowed === false
+  if (plusErr || plus !== true || paused) {
+    if (voiceRefusedUntil.size > 500) voiceRefusedUntil.clear()
+    voiceRefusedUntil.set(household, Date.now() + REFUSED_MS)
+    void early?.then((r) => r.body?.cancel()).catch(() => null)
+    if (plusErr || plus !== true) return res.status(plusErr ? 503 : 402).json({ error: plusErr ? 'plan_check' : 'plus_required' })
+    return res.status(429).json({ error: 'paused' })
+  }
+  const tGate = Date.now()
+
+  // Counted after the answer left (waitUntil). A failed synthesis is counted
+  // too — it's an abuse ceiling and a cost estimate, and failures are rare.
+  waitUntil(Promise.resolve(db.rpc('ai_light_record', { p_household: household, p_kind: 'voice', p_cost: text.length * VOICE_USD_PER_CHAR })).catch(() => null))
+  try {
+    const r = await (early ?? synth())
     if (!r.ok) {
       // Azure's own status + reason, so a dead voice says WHY in the Vercel
       // logs (quota 429/403, bad key 401, region 404…). It went silent for
       // days in 2026-12 with nothing logged. Never logs the key or the text.
       const why = (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)
       console.error(JSON.stringify({ voice_error: r.status, region, reason: why || r.statusText }))
-      await metered
       return res.status(502).json({ error: 'voice_failed', status: r.status })
     }
+    // `stream`: the MP3 goes out as Azure makes it, so the first word plays
+    // before the last one exists. Apps that don't ask get the JSON as before.
+    if (body?.stream === true && r.body) {
+      res.status(200)
+      res.setHeader('Content-Type', 'audio/mpeg')
+      res.setHeader('Cache-Control', 'no-store')
+      const reader = r.body.getReader()
+      let first = 0
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!first) first = Date.now()
+        res.write(Buffer.from(value))
+      }
+      res.end()
+      console.log(JSON.stringify({ voice_ms: Date.now() - t0, first_ms: (first || Date.now()) - t0, gate_ms: tGate - t0, chars: text.length, stream: 1 }))
+      return
+    }
     const audio = Buffer.from(await r.arrayBuffer()).toString('base64')
-    await metered
     console.log(JSON.stringify({ voice_ms: Date.now() - t0, gate_ms: tGate - t0, chars: text.length }))
     return res.status(200).json({ audio, format: 'mp3' })
   } catch (e) {
     console.error(JSON.stringify({ voice_error: 'fetch', region, reason: String((e as Error)?.message ?? e).slice(0, 200) }))
-    await metered
+    if (res.headersSent) return res.end()
     return res.status(502).json({ error: 'voice_failed' })
   }
 }

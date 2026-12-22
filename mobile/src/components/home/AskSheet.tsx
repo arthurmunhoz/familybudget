@@ -132,6 +132,7 @@ import {
 import { categoriesContext, documentsContext, petTasksContext } from '@/lib/assistantActions'
 import { fetchPingPresets, presetText, sendPing } from '@/lib/pings'
 import { usePlus } from '@/lib/plus'
+import { sameWords, wordCount } from '@/lib/assistantQuick'
 import { categoryById } from '@/lib/categories'
 import { formatMoney, periodLabel } from '@/lib/format'
 import type { Budget, CalendarEvent, Profile, ShoppingItem, ShoppingStore } from '@/lib/types'
@@ -226,6 +227,9 @@ function needKey(about: string): TKey {
   if (about.startsWith('pet_')) return 'ask.need.pet'
   return 'ask.need.generic'
 }
+
+/** Words unchanged for this long are sent to be understood ahead of the end. */
+const AHEAD_STABLE_MS = 400
 
 export function AskSheet({
   visible,
@@ -457,6 +461,27 @@ export function AskSheet({
   const hearing = voiceOn || wakeLive || voicePending
   const warming = (voice.state === 'starting' && !wakeLive) || (voicePending && !voiceOn && !wakeLive)
   const heardText = wakeLive ? wakeHeard : voice.transcript
+  // The spoken request is sent to be understood as soon as its words stop
+  // changing, without waiting out SPEECH_SETTLE_MS (2026-12-21): when the
+  // final text is the same words, the answer is already on its way. Plus
+  // only (a free plan counts every request), at most 2 per request, and
+  // never for what needs no server (assistantQuick).
+  const aheadRef = useRef<{ text: string; p: ReturnType<typeof understandWithSource> } | null>(null)
+  const aheadCount = useRef(0)
+  useEffect(() => {
+    const said = heardText.trim()
+    if (!hearing || busy || isFree || aheadCount.current >= 2 || wordCount(said) < 3) return
+    if (aheadRef.current && sameWords(aheadRef.current.text, said)) return
+    const id = setTimeout(() => {
+      const loaded = ctxRef.current
+      if (!loaded || !openRef.current) return
+      aheadCount.current++
+      aheadRef.current = { text: said, p: loaded.then((ctx) => understandWithSource(said, askContext(ctx))) }
+      aheadRef.current.p.catch(() => {})
+    }, AHEAD_STABLE_MS)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heardText, hearing, busy, isFree])
   // A conversation by voice keeps listening after each answer (owner,
   // 2026-11): the answer stays on screen and a small "listening" strip sits
   // under it, instead of the full listening view replacing it.
@@ -871,11 +896,10 @@ export function AskSheet({
     }
   }
 
-  async function understandAndAct(q: string): Promise<Answer> {
-    {
-      const ctx = await (ctxRef.current ?? loadContext()).catch(() => loadContext())
-      const [y, m, d] = today.split('-').map(Number)
-      const { intent, source, quota: q2, then } = await understandWithSource(q, {
+  /** What the server is told about the household, next to the request. */
+  function askContext(ctx: Loaded) {
+    const [y, m, d] = today.split('-').map(Number)
+    return {
         openItems: ctx.open.lines,
         today,
         weekday: new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long' }),
@@ -892,7 +916,21 @@ export function AskSheet({
         events: ctx.recent.events,
         me: profile?.display_name ?? '',
         history: pastRef.current.map(({ q, a }) => ({ q, a })),
-      })
+    }
+  }
+
+  async function understandAndAct(q: string): Promise<Answer> {
+    {
+      const ctx = await (ctxRef.current ?? loadContext()).catch(() => loadContext())
+      // Sent ahead while the words were still coming (see `aheadRef`): the
+      // same words → that answer, already here or on its way. One that fell
+      // back to a local guess (offline, a blip) is asked again.
+      const ahead = aheadRef.current
+      aheadRef.current = null
+      aheadCount.current = 0
+      const early = ahead && sameWords(ahead.text, q) ? await ahead.p.catch(() => null) : null
+      const { intent, source, quota: q2, then } =
+        early && (early.source === 'server' || early.source === 'asked') ? early : await understandWithSource(q, askContext(ctx))
       if (q2) setQuota(q2)
       thenRef.current = then ?? ''
       askedRef.current = intent?.intent ?? 'none'

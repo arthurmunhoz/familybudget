@@ -80,6 +80,105 @@ export function tick() {
 let playing: HTMLAudioElement | null = null
 let seq = 0
 
+/** Play `el` to its end (or to an error / a refused autoplay). */
+const playOut = (el: HTMLAudioElement) =>
+  new Promise<void>((resolve) => {
+    el.onended = () => resolve()
+    el.onerror = () => resolve()
+    el.play().catch(() => resolve())
+  })
+
+/** The browser can play an MP3 while it is still arriving? (Chrome, Safari
+ *  on iPad / desktop; not iPhone Safari, which has no MediaSource.) */
+const canStream = (): boolean => {
+  try {
+    return typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/mpeg')
+  } catch {
+    return false
+  }
+}
+
+/** Play the reply AS IT ARRIVES: the first word starts while Azure is still
+ *  making the last (round 3, 2026-12-21 — the whole MP3 used to be awaited,
+ *  ~0.5 s of silence). Anything going wrong before the sound started falls
+ *  back to playing the whole file once it is all here. */
+async function playStream(res: Response, my: number): Promise<void> {
+  const chunks: Uint8Array[] = []
+  const reader = res.body!.getReader()
+  const el = new Audio()
+  const ms = new MediaSource()
+  const url = URL.createObjectURL(ms)
+  el.src = url
+  playing = el
+  let started = false
+  let heard = false // sound actually came out
+  let failed = false
+  el.addEventListener('playing', () => (heard = true), { once: true })
+  try {
+    await new Promise<void>((ok, bad) => {
+      ms.addEventListener('sourceopen', () => ok(), { once: true })
+      el.addEventListener('error', () => bad(new Error('media')), { once: true })
+    })
+    const sb = ms.addSourceBuffer('audio/mpeg')
+    const append = (b: Uint8Array) =>
+      new Promise<void>((ok, bad) => {
+        sb.addEventListener('updateend', () => ok(), { once: true })
+        sb.addEventListener('error', () => bad(new Error('buffer')), { once: true })
+        sb.appendBuffer(b as BufferSource)
+      })
+    let over = () => {}
+    const ended = new Promise<void>((resolve) => {
+      over = resolve
+      el.onended = () => resolve()
+      el.onerror = () => {
+        failed = true
+        resolve()
+      }
+    })
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      // Stopped, or another reply took over: drop the rest.
+      if (my !== seq || playing !== el) {
+        void reader.cancel().catch(() => {})
+        return
+      }
+      chunks.push(value)
+      await append(value)
+      if (!started) {
+        started = true
+        el.play().catch(() => {
+          failed = true
+          over()
+        })
+      }
+    }
+    if (ms.readyState === 'open') ms.endOfStream()
+    if (started) await ended
+    if (failed && !heard) throw new Error('silent')
+  } catch {
+    if (heard || my !== seq) return
+    // Not playable as a stream here: the whole file, as before.
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        chunks.push(value)
+      }
+    } catch {
+      /* what arrived is what plays */
+    }
+    if (!chunks.length || my !== seq) return
+    const whole = URL.createObjectURL(new Blob(chunks as BlobPart[], { type: 'audio/mpeg' }))
+    const el2 = new Audio(whole)
+    playing = el2
+    await playOut(el2)
+    URL.revokeObjectURL(whole)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 /** Roof says `text`. Resolves when finished — or at once on any failure
  *  (402 = no voice on this plan, network, autoplay blocked). */
 export async function speak(text: string, lang: string): Promise<void> {
@@ -91,21 +190,22 @@ export async function speak(text: string, lang: string): Promise<void> {
     const { data } = await supabase.auth.getSession()
     const token = data.session?.access_token
     if (!token) return
+    const stream = canStream()
     const res = await fetch(`${API_BASE}/api/suggest-ping?action=speak`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ text: line, lang }),
+      body: JSON.stringify({ text: line, lang, ...(stream ? { stream: true } : {}) }),
     })
     if (!res.ok || my !== seq) return
+    if (stream && res.body && (res.headers.get('Content-Type') ?? '').startsWith('audio/')) {
+      await playStream(res, my)
+      return
+    }
     const j = (await res.json().catch(() => null)) as { audio?: string } | null
     if (!j?.audio || my !== seq) return
     const el = new Audio(`data:audio/mpeg;base64,${j.audio}`)
     playing = el
-    await new Promise<void>((resolve) => {
-      el.onended = () => resolve()
-      el.onerror = () => resolve()
-      el.play().catch(() => resolve())
-    })
+    await playOut(el)
   } catch {
     /* silent */
   } finally {

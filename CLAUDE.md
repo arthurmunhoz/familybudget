@@ -480,6 +480,24 @@ off the moment they ack (optimistic + Realtime).
   - Run `scripts/assistant-eval.ts` before deploying any change to the schema
     or its descriptions (needs a working `ANTHROPIC_API_KEY`; the one in
     `.env.local` was rejected with 401 on 2026-12-21).
+- **Roof latency, round 3 (2026-12-21) — the wait around the model.**
+  - `?action=speak` starts Azure AT ONCE, next to the Plus + ceiling checks
+    (a refused household's audio is dropped; `voiceRefusedUntil` makes it wait
+    for the checks for 60 s). With `stream: true` in the body the MP3 is piped
+    out as Azure makes it (`audio/mpeg`, log `first_ms`); without it the JSON
+    `{audio}` as before — shipped phones use that, keep both.
+  - Modo Casa plays that stream through MediaSource (`playStream()` in
+    `src/casa/sound.ts`); no sound came out → the whole file, as before.
+  - The spoken request is sent to be understood AHEAD of the pause that ends
+    it: once its words are unchanged for ~350 ms (`spec` in `Roof.tsx`,
+    `aheadRef` in the phone's `AskSheet.tsx`); the final text with the same
+    words (`sameWords`) reuses that answer. Plus only, at most 2 per request,
+    never while Roof waits for an answer to its own question. A pause in the
+    middle of a sentence costs one extra parse (~$0.0004).
+  - `quickIntent()` (`src/casa/quick.ts` = `mobile/src/lib/assistantQuick.ts`,
+    keep identical) answers "o que tem na lista de compras?" and "… na lista
+    do <a list the household has>?" with NO server call: whole-sentence
+    matches only. Add a phrase there only if it can mean nothing else.
 - **A yes/no pet question gets a yes/no answer (2026-12-21).** "Já deram comida
   pra Athena?" is `pets_due` with `items` = the routine tasks it asks about;
   the clients turn that into `tasks` and answer "Ainda não. Faltam Almoço e
