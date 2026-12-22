@@ -1207,6 +1207,12 @@ export function AskSheet({
       case 'pets_due': {
         // "quais são as rotinas da Lola?" — the whole routine (askActions).
         if (intent.view === 'routine') return (await actMore(intent, env)) ?? { kind: 'error' }
+        // "Já deram comida pra Lola?" — yes / not yet (askActions); the list
+        // of what is left when none of the tasks named is in the routine.
+        if (!intent.view && intent.tasks?.length) {
+          const did = await actMore(intent, env)
+          if (did) return did
+        }
         return { kind: 'pets', p: await petsDue(today, intent.pet, intent.view === 'overdue' ? 'overdue' : undefined) }
       }
       case 'family_info': {

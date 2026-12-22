@@ -82,6 +82,11 @@ this doc is the contract for every agent that follows you.
     (`heardCasaCall`) or Roof closes quietly — the spotter alone mis-fired on
     chat and nearly booked an event. The audio sent starts at the phrase that
     held the call (`callAudio()`), not the latest voiced stretch.
+    While Azure streams, the request STARTS only when its partials hold words
+    past the call (`isJustCall()` in wake.ts) — loudness alone counted Roof's
+    own chime, so a bare "Oi Casa" closed 1 s later. Azure writes a quick
+    "Casa" as "cas"/"caza"…: `CASA_WORD`. Azure is pre-connected at every
+    phrase start. `window.__roofLog` (CDP) is a ring of what the ears did.
   - `.casa-still` on `<html>` pauses the looping background animations while
     it listens (they starved the decoder); never pause entrance animations —
     they sit at opacity 0 and the screen goes blank.
@@ -457,6 +462,30 @@ off the moment they ack (optimistic + Realtime).
   while it looks up the household (unverified email claim, used only on a
   match), reads the ceiling + quota together, and does the post-answer
   bookkeeping in parallel. Logs: `cr`/`cw` = cache read/write tokens.
+- **Roof latency, round 2 (2026-12-21, logs: model 1.8 s p50 + 0.57 s around
+  it).** Three things in `api/suggest-ping.ts`, don't undo them:
+  - `askModel()` STREAMS the parse and stops at `groupedCut()` — the end of the
+    intent's own group. The model fills the other areas' groups with defaults
+    (~350 output tokens where ~70 matter, ~3 ms each). Groups after the own one
+    are dropped, so GROUP ORDER in `GROUPS` now decides how early each intent
+    can stop. A cut answer logs `cut:1` and its `out` is an estimate.
+  - The session token is verified LOCALLY (`verifiedEmail()`, jose + the
+    project's JWKS; tokens are ES256). `/auth/v1/user` is only the fallback.
+    Trade-off: a signed-out session works until its token expires (≤ 1 h).
+  - `assistant()` starts the model at once; household + `ai_light_allowed` +
+    `assistant_quota` run meanwhile and the counting runs in `waitUntil`
+    (`@vercel/functions`) after the answer left. A refused request still gets
+    its 429 / 402 (its model answer is dropped); `refusedUntil` makes a refused
+    account wait for the checks for 60 s. Log fields `pre` / `checks` / `total`.
+  - Run `scripts/assistant-eval.ts` before deploying any change to the schema
+    or its descriptions (needs a working `ANTHROPIC_API_KEY`; the one in
+    `.env.local` was rejected with 401 on 2026-12-21).
+- **A yes/no pet question gets a yes/no answer (2026-12-21).** "Já deram comida
+  pra Athena?" is `pets_due` with `items` = the routine tasks it asks about;
+  the clients turn that into `tasks` and answer "Ainda não. Faltam Almoço e
+  Jantar para Athena." / "Sim. Ana já marcou …" (`ask.petDid*`; Casa:
+  `src/casa/assistant.ts`, phone: `askActions.ts` via `petWho`). No task
+  matched (or a care task) → the usual list of what is left.
 - Call button: `public/sw.js` adds a `call` notification action + `tel:` handler.
   iOS web-push IGNORES notification action buttons, so the in-app 📞 Call button
   in `PingsBanner` (shown when the sender has a Family phone) is the reliable

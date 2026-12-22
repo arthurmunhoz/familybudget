@@ -94,7 +94,8 @@ export type Intent =
   | { intent: 'open_document'; title: string; person: string }
   | { intent: 'day_summary'; date: string }
   /** `view`: the whole routine, or only what's late; absent = what's left today. */
-  | { intent: 'pets_due'; pet: string; view?: 'routine' | 'overdue' }
+  /** `tasks`: the routine tasks a yes/no question is about ("a Lola já comeu?"). */
+  | { intent: 'pets_due'; pet: string; view?: 'routine' | 'overdue'; tasks?: string[] }
   | { intent: 'family_info'; person: string; field: FamilyField | '' }
   | { intent: 'open_app'; app: string; budget?: string; date?: string }
   | { intent: 'start_game'; game: string }
@@ -261,11 +262,15 @@ export async function understandWithSource(
     const asked = swappable ? petsAsked(text, ctx.pets, ctx.members) : []
     // Several pets named: all of them, whatever single one the server kept.
     if (asked.length > 1) {
-      const view = remote?.intent === 'pets_due' && remote.view ? { view: remote.view } : {}
+      const view = remote?.intent === 'pets_due' ? { ...(remote.view ? { view: remote.view } : {}), ...(remote.tasks?.length ? { tasks: remote.tasks } : {}) } : {}
       return { intent: { intent: 'pets_due', pet: asked.join(', '), ...view }, source: remote ? 'server' : 'local' }
     }
     const pet = asked[0] ?? ''
-    if (pet && (remote?.intent !== 'pets_due' || !remote.pet)) return { intent: { intent: 'pets_due', pet, ...(remote?.intent === 'pets_due' && remote.view ? { view: remote.view } : {}) }, source: 'local' }
+    if (pet && (remote?.intent !== 'pets_due' || !remote.pet))
+      return {
+        intent: { intent: 'pets_due', pet, ...(remote?.intent === 'pets_due' ? { ...(remote.view ? { view: remote.view } : {}), ...(remote.tasks?.length ? { tasks: remote.tasks } : {}) } : {}) },
+        source: 'local',
+      }
     if (remote && remote.intent !== 'unknown') return { intent: remote, source: 'server' }
     // The server UNDERSTOOD the request but a detail was missing. The local
     // regexes are far dumber ("apaga o gasto do X" reads as a list item), so
@@ -472,7 +477,8 @@ export function fromServer(j: Record<string, unknown> | null, today: string): In
       return { intent: 'day_summary', date }
     case 'pets_due': {
       const view = str('pet_view')
-      return { intent: 'pets_due', pet: str('pet'), ...(view === 'routine' || view === 'overdue' ? { view } : {}) }
+      // "Já deram comida pra Lola?" names the tasks it asks about → a yes/no answer.
+      return { intent: 'pets_due', pet: str('pet'), ...(view === 'routine' || view === 'overdue' ? { view } : items.length ? { tasks: items } : {}) }
     }
     case 'family_info':
       return { intent: 'family_info', person: str('person'), field: str('field') as FamilyField | '' }

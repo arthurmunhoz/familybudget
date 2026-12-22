@@ -228,7 +228,7 @@ export async function understand(env: AskEnv, text: string): Promise<Understood>
     if (!remote) return { ok: true, intent: KNOWN_INTENTS.has(j.intent) ? { intent: 'need_detail', about: j.intent } : { intent: 'unknown', reply: '' } }
     if (cutWrite(remote.intent, text)) return { ok: true, intent: { intent: 'need_detail', about: remote.intent } }
     const asked = PET_SWAPPABLE.has(remote.intent) ? petsAsked(text, body.pets, body.members) : []
-    const view = remote.intent === 'pets_due' && remote.view ? { view: remote.view } : {}
+    const view = remote.intent === 'pets_due' ? { ...(remote.view ? { view: remote.view } : {}), ...(remote.tasks?.length ? { tasks: remote.tasks } : {}) } : {}
     if (asked.length > 1) return { ok: true, intent: { intent: 'pets_due', pet: asked.join(', '), ...view } }
     if (asked[0] && (remote.intent !== 'pets_due' || !remote.pet)) return { ok: true, intent: { intent: 'pets_due', pet: asked[0], ...view } }
     // A second task said in the same breath: Roof asks it next.
@@ -935,6 +935,48 @@ export async function act(env: AskEnv, intent: Intent, full: boolean): Promise<O
         })
       }
       const named = intent.pet.split(',').map((x) => norm(x)).filter(Boolean)
+      // "Já deram comida pra Athena?" — a yes/no question gets a yes/no answer
+      // (owner, 2026-12-21: it listed what was left and never said "no").
+      const wanted = intent.view ? [] : (intent.tasks ?? []).map(norm).filter(Boolean)
+      const asked = wanted.length
+        ? data.tasks.filter(
+            (x) =>
+              x.kind === 'daily' &&
+              data.pets.some((p) => p.id === x.pet_id && (!named.length || named.some((n) => norm(p.name).includes(n) || n.includes(norm(p.name))))) &&
+              wanted.some((w) => norm(x.title).includes(w) || w.includes(norm(x.title))),
+          )
+        : []
+      if (asked.length) {
+        const by = new Map(data.done.filter((d) => d.done_on === today).map((d) => [d.task_id, d.done_by]))
+        const petOf = (id: string) => data.pets.find((p) => p.id === id)?.name ?? ''
+        const nameOf = (email: string) => data.members.find((m) => m.email === email)?.first ?? email.split('@')[0]
+        const onePet = new Set(asked.map((x) => x.pet_id)).size === 1
+        const what = (xs: typeof asked) =>
+          onePet
+            ? t('ask.petDidOf', { tasks: joinList(xs.map((x) => x.title), lang), pet: petOf(xs[0].pet_id) })
+            : joinList(xs.map((x) => `${x.title} (${petOf(x.pet_id)})`), lang)
+        const done = asked.filter((x) => by.has(x.id))
+        const left = asked.filter((x) => !by.has(x.id))
+        const doers = [...new Set(done.map((x) => by.get(x.id)!))]
+        const title = !left.length
+          ? doers.length === 1
+            ? t('ask.petDidYesBy', { name: nameOf(doers[0]), what: what(done) })
+            : t('ask.petDidYes', { what: what(done), count: done.length })
+          : !done.length
+            ? t('ask.petDidNo', { what: what(left), count: left.length })
+            : t('ask.petDidPart', { done: joinList(done.map((x) => x.title), lang), left: what(left) })
+        return say('pets', title, {
+          rows:
+            asked.length > 1
+              ? asked.slice(0, 10).map((x) => ({
+                  emoji: by.has(x.id) ? '✅' : '⏳',
+                  title: onePet ? x.title : `${x.title} · ${petOf(x.pet_id)}`,
+                  sub: by.has(x.id) ? nameOf(by.get(x.id)!) : t('ask.petWhoNotYet'),
+                }))
+              : undefined,
+          view: 'pets',
+        })
+      }
       let mine = petsDue(data, today).filter((r) => !named.length || named.some((n) => norm(r.pet.name).includes(n) || n.includes(norm(r.pet.name))))
       if (intent.view === 'overdue') {
         mine = mine.filter((r) => r.kind !== 'daily' && r.late > 0)

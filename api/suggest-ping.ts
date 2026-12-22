@@ -10,6 +10,8 @@
 // boundary and nothing here writes household data with the service role.
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
+import { waitUntil } from '@vercel/functions'
+import { createRemoteJWKSet, jwtVerify } from 'jose'
 
 // Abuse ceiling only (migration 083) — NOT a product quota, and deliberately
 // separate from the scanners' ai_scan_allowed free_monthly_cap. A household
@@ -135,7 +137,7 @@ const ASSISTANT_SCHEMA = {
         'remove_money = delete an expense/income already logged ("apaga o último gasto", "remove o gasto do Uber", "apaga esse gasto do Ford\'s Garage"). Spoken "pagar/paga o gasto" is a transcription slip of "apagar": nobody pays an expense they already logged, so it is remove_money.',
         'send_nudge = send a message to family members ("avisa o Léo que chego 19h"); set urgent for help / emergency.',
         'nudge_seen = asks who has seen / read the asker\'s latest nudge ("quem viu meu aviso?").',
-        'pets_due = asks about the pets\' CARE ROUTINE or what is left: what a pet needs / what is due or left today ("o que a Lola precisa hoje?", "o que falta para os pets hoje?", "what\'s next for Chloe?", "a Chloe já comeu?") — daily routine items not done yet count; the whole routine ("quais são as rotinas da Lola?", "what is Chloe\'s routine?") is pet_view routine; anything late / overdue ("algum cuidado atrasado?", "tem algo atrasado dos cachorros?") is pet_view overdue.',
+        'pets_due = asks about the pets\' CARE ROUTINE or what is left: what a pet needs / what is due or left today ("o que a Lola precisa hoje?", "o que falta para os pets hoje?", "what\'s next for Chloe?", "a Chloe já comeu?") — daily routine items not done yet count; the whole routine ("quais são as rotinas da Lola?", "what is Chloe\'s routine?") is pet_view routine; anything late / overdue ("algum cuidado atrasado?", "tem algo atrasado dos cachorros?") is pet_view overdue. A yes/no question about SPECIFIC care ("a Chloe já comeu?", "já deram comida pra Lola?", "did anyone walk Chloe?") also returns in items the tasks it is about (see items).',
         'pet_done = STATES a pet routine task was done ("já dei comida pra Lola", "passeei com a Chloe", "marca a rotina das cachorras como feita"). A question is pets_due. "Everything / the routine" = the DAILY tasks only (see items).',
         'pet_log = RECORD a vet visit, vaccine, medication or grooming a pet of PETS had TODAY or on a past day — logging it, not scheduling it: "a Chloe tomou a antirrábica hoje, próxima em 1 ano", "a Lola tomou vacina hoje", "registra uma consulta da Lola", and also "marca uma consulta da Chloe (para) hoje" (said at the vet: marca = note it down). A pet named + today / a past day / no day → pet_log, never add_event; only a FUTURE day makes it add_event.',
         'pet_next = asks WHEN a pet\'s next vaccine / vet / medication / grooming / care is due ("quando é a próxima vacina da Lola?", "quais os próximos cuidados das cachorras?", "what care is coming up for the pets?").',
@@ -177,6 +179,7 @@ const ASSISTANT_SCHEMA = {
         'add_items: each product as its own short item, capitalised, in the language the user said it ("Leite", "Óleo de cozinha"); keep a quantity the user said in the label ("2 Leites", "Ovos (30)"). ' +
         'move_items: the EXACT labels from OPEN ITEMS being moved. uncheck_items: the items as the user said them. ' +
         'pet_done: the EXACT task names from PET TASKS that were done (for the pet named), without the "daily:" / "care:" labels or the "(every N days)" note. ' +
+        'pets_due: ONLY when the question asks whether specific care WAS DONE ("a Lola já comeu?", "já deram comida pra Chloe?", "alguém já passeou com a Lola?") — the EXACT task names from PET TASKS it is about, for the pet named, without the "daily:" / "care:" labels ("comeu / comida / fed" = every food task of that pet: "Comida", "Almoço", "Jantar", "Ração"); [] when it asks what is left / needed in general ("o que a Lola precisa hoje?"). ' +
         'Each pet\'s tasks come in two groups: "daily" = the daily routine (food, walk, water…) and "care" = care routines on an interval (medicine, flea pill, bath…). ' +
         'A request for EVERYTHING ("marca tudo", "todos os itens", "a rotina", "a rotina diária", "mark everything done", "all of today\'s routine", "marca todo") = ONLY the daily tasks — never a care task. ' +
         'A care task is included only when it is NAMED ("dei o remédio da Lola") or when the CARE group is asked for ("marca os cuidados como feitos", "the care routines are done", "los cuidados") — then only the care tasks, not the daily ones. ' +
@@ -378,7 +381,7 @@ const ASSISTANT_SCHEMA = {
         'find_items: one short sentence in the user language answering the question, naming the store each match is on ' +
         '("Sim — Agua de coco está na lista do Costco.", "No, there is no coconut water on the list."). ' +
         'app_help: 1–3 short sentences in the user language answering from the APP GUIDE only (never invent a feature). Asked which games there are: name them and offer to explain the rules ("Quer que eu explique as regras de algum?"). Asked how ONE game works: one sentence on the idea — the app shows the full rules under it. ' +
-        'unknown: one short, friendly sentence in the user language saying what you can do (shopping lists, calendar, money, nudges, pets, family details, where someone is, weather, documents, splitting a bill, discounts, and questions about the app and its games). "" otherwise.',
+        'unknown: one short, friendly sentence in the user language saying what you can do (shopping lists, calendar, money, nudges, pets, family details, where someone is, weather, documents, splitting a bill, discounts, and questions about the app and its games). Name every feature in the user language, never in English: nudges = "avisos" (pt) / "avisos" (es) — "nudge" is an English word Brazilians read as "nudes". "" otherwise.',
     },
   },
   required: [
@@ -482,11 +485,56 @@ const GROUPED_SCHEMA = {
   additionalProperties: false,
 }
 
+const ownGroup = (intent: unknown) => Object.entries(GROUPS).find(([, d]) => d.for.split(', ').includes(intent as string))?.[0]
+
+/** Where a grouped answer that is still being written already holds all the
+ *  app reads: the end of the intent's OWN group (the first group to close,
+ *  for an intent that has none) — or -1. The model fills the other areas'
+ *  groups with defaults most of the time (~350 output tokens where ~70 carry
+ *  the answer; production logs, 2026-12-21), and every token is ~3 ms the
+ *  family waits, so parseAssistant stops reading here. Groups come in schema
+ *  order after the top-level fields, so only groups AFTER the own one are
+ *  dropped — and those never override it (flattenGrouped). */
+export function groupedCut(text: string): number {
+  const intent = text.match(/"intent"\s*:\s*"([a-z_]+)"/)?.[1]
+  if (!intent) return -1
+  const own = ownGroup(intent)
+  let depth = 0
+  let inStr = false
+  let esc = false
+  let strStart = 0
+  let lastKey = ''
+  let group = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (inStr) {
+      if (esc) esc = false
+      else if (c === '\\') esc = true
+      else if (c === '"') {
+        inStr = false
+        if (depth === 1) lastKey = text.slice(strStart + 1, i)
+      }
+      continue
+    }
+    if (c === '"') {
+      inStr = true
+      strStart = i
+    } else if (c === '{') {
+      depth++
+      if (depth === 2) group = lastKey
+    } else if (c === '}') {
+      depth--
+      if (depth === 1 && group in GROUPS && (own ? group === own : true)) return i + 1
+    }
+  }
+  return -1
+}
+
 /** Grouped answer → the flat shape (the intent's own group wins a shared key). */
 export function flattenGrouped(raw: any): Record<string, any> {
   const flat: Record<string, any> = {}
   for (const k of TOP) flat[k] = raw?.[k]
-  const own = Object.entries(GROUPS).find(([, d]) => d.for.split(', ').includes(raw?.intent))?.[0]
+  const own = ownGroup(raw?.intent)
   for (const g of Object.keys(GROUPS).filter((g) => g !== own).concat(own ? [own] : [])) {
     if (!raw?.[g] || typeof raw[g] !== 'object') continue
     // The model often fills groups that aren't the intent's: those only fill a
@@ -598,7 +646,7 @@ const APP_GUIDE =
   'Apps: Calendar (events, birthdays, reminders; Google/Apple Calendar sync on Plus), Money (budgets, expenses and income, AI receipt scan), ' +
   'Lists (shared live; for groceries by store or anything — chores, a trip, school), Pets (daily routines, vet visits, vaccines, reminders), Documents (family vault; Face ID lock on Plus), ' +
   'Family (each member\'s profile: birthday, phone, sizes, allergies), Utilities (split a bill evenly or by item, better deal per unit, discount, printable cards, photo frame), ' +
-  'Nudges (one-tap messages to the family, urgent ones too), Location (family map, places with arrival alerts, safety radius; iPhone only), Games. ' +
+  'Nudges — called "Avisos" in pt and es; never say "nudge(s)" in pt/es — (one-tap messages to the family, urgent ones too), Location (family map, places with arrival alerts, safety radius; iPhone only), Games. ' +
   'GAMES — played live, each person on their own phone, in two teams (Orange and Purple; Bingo has no teams); someone opens a room in Games, the others join and tap ready, the host starts: ' +
   '1) Hangman (Forca): one team picks a word from a category (the hint), the other team guesses letters, one person per turn; each wrong letter adds a piece of the house; ' +
   'guessing the word scores for the guessers, a finished house scores for the word team; teams swap every round. You can also SEND a hangman to one person to solve on their own. ' +
@@ -659,7 +707,7 @@ export async function parseAssistant(
   body: any,
   variant: SchemaVariant = 'flat',
   client: Anthropic = new Anthropic(),
-): Promise<{ out: Record<string, any>; gap: string; usage: any }> {
+): Promise<{ out: Record<string, any>; gap: string; usage: any; cut: boolean }> {
   const text = str(body?.text, 400)
   const today = /^\d{4}-\d{2}-\d{2}$/.test(body?.today ?? '') ? body.today : new Date().toISOString().slice(0, 10)
   const context = buildContext(body, today)
@@ -675,10 +723,8 @@ export async function parseAssistant(
         .map((h: { q: string; a: string }) => `User: ${h.q}\nApp: ${h.a || '(done)'}`)
         .join('\n')}\n\n`
     : ''
-  const response = await client.messages.create(assistantRequest(`${context}\n\n${convo}REQUEST: ${text}`, variant) as any)
-  const block = response.content.find((b) => b.type === 'text')
-  if (!block || block.type !== 'text') throw new Error('no_answer')
-  const raw = JSON.parse(block.text)
+  const answer = await askModel(client, assistantRequest(`${context}\n\n${convo}REQUEST: ${text}`, variant), variant === 'grouped')
+  const raw = JSON.parse(answer.text)
   const p = variant === 'grouped' ? flattenGrouped(raw) : raw
   const intent = (INTENTS as readonly string[]).includes(p.intent) ? p.intent : 'unknown'
   const iso = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : today)
@@ -746,7 +792,51 @@ export async function parseAssistant(
     then: str(p.then, 200),
   }
   if (intent === 'pet_done') out.items = petDoneScope(out.items, text, strList(body?.petTasks, 20, 400), out.pet)
-  return { out, gap: intent === 'unknown' ? str(p.gap, 160) : '', usage: response.usage }
+  return { out, gap: intent === 'unknown' ? str(p.gap, 160) : '', usage: answer.usage, cut: answer.cut }
+}
+
+/** The model call, read as it is written: a grouped answer stops at
+ *  groupedCut() instead of waiting for the defaults of every other area.
+ *  `usage.output_tokens` is then an estimate (the stream is dropped before
+ *  the API reports it). Anything unexpected about the stream itself falls
+ *  back to the plain request, so the worst case is the old behaviour. */
+async function askModel(client: Anthropic, request: any, early: boolean): Promise<{ text: string; usage: any; cut: boolean }> {
+  let text = ''
+  try {
+    const stream: any = await client.messages.create({ ...request, stream: true })
+    let usage: any = {}
+    for await (const ev of stream) {
+      if (ev?.type === 'message_start') usage = { ...(ev.message?.usage ?? {}) }
+      else if (ev?.type === 'message_delta') usage = { ...usage, ...(ev.usage ?? {}) }
+      else if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
+        text += ev.delta.text
+        if (!early || !ev.delta.text.includes('}')) continue
+        const at = groupedCut(text)
+        if (at < 0) continue
+        const done = text.slice(0, at) + '}'
+        try {
+          const j = JSON.parse(done)
+          if (!TOP.every((k) => k in j)) continue
+        } catch {
+          continue
+        }
+        try {
+          stream.controller?.abort()
+        } catch {
+          /* already closed */
+        }
+        return { text: done, usage: { ...usage, output_tokens: Math.ceil(done.length / 3) }, cut: true }
+      }
+    }
+    if (!text) throw new Error('no_answer')
+    return { text, usage, cut: false }
+  } catch (e) {
+    if (e instanceof Anthropic.APIError || text) throw e
+    const response = await client.messages.create(request)
+    const block = response.content.find((b: any) => b.type === 'text')
+    if (!block || block.type !== 'text') throw new Error('no_answer')
+    return { text: block.text, usage: response.usage, cut: false }
+  }
 }
 
 const foldText = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()
@@ -798,37 +888,115 @@ export function petDoneScope(items: string[], text: string, petTasks: string[], 
   return kept
 }
 
-async function assistant(body: any, db: any, household: string | null, res: any, email: string, quota: any) {
+/** Apps up to 1.6.1 send "Lola: Comida, Remédio" with no daily/care split,
+ *  so "marca tudo" ticked the medicine too: rebuild the grouped lines here. */
+async function regroupPetTasks(db: any, household: string | null, body: any): Promise<any> {
+  if (!db || !household) return body
   try {
-    const t0 = Date.now()
-    // Apps up to 1.6.1 send "Lola: Comida, Remédio" with no daily/care split,
-    // so "marca tudo" ticked the medicine too: rebuild the grouped lines here.
-    const tasksSent = strList(body?.petTasks, 20, 400)
-    if (db && household && tasksSent.length && !tasksSent.some((l) => /\b(daily|care):/.test(l))) {
-      try {
-        // pet_care_tasks has no household_id: it hangs off pets.
-        const pr = await db.from('pets').select('id, name').eq('household_id', household)
-        const ids = ((pr.data ?? []) as { id: string }[]).map((x) => x.id)
-        const tr = ids.length
-          ? await db.from('pet_care_tasks').select('pet_id, title, kind, interval_days, sort_order').in('pet_id', ids).order('sort_order')
-          : { data: [] }
-        const tasks = (tr.data ?? []) as { pet_id: string; title: string; kind: string; interval_days: number | null }[]
-        const lines = ((pr.data ?? []) as { id: string; name: string }[])
-          .map((pet) => {
-            const mine = tasks.filter((x) => x.pet_id === pet.id)
-            const daily = mine.filter((x) => x.kind !== 'interval').map((x) => x.title)
-            const care = mine.filter((x) => x.kind === 'interval').map((x) => (x.interval_days ? `${x.title} (every ${x.interval_days} days)` : x.title))
-            const parts = [daily.length ? `daily: ${daily.join(', ')}` : '', care.length ? `care: ${care.join(', ')}` : ''].filter(Boolean)
-            return parts.length ? `${pet.name} — ${parts.join('; ')}` : ''
-          })
-          .filter(Boolean)
-        if (lines.length) body = { ...body, petTasks: lines }
-      } catch {
-        /* keep what the app sent */
-      }
+    // pet_care_tasks has no household_id: it hangs off pets.
+    const pr = await db.from('pets').select('id, name').eq('household_id', household)
+    const ids = ((pr.data ?? []) as { id: string }[]).map((x) => x.id)
+    const tr = ids.length
+      ? await db.from('pet_care_tasks').select('pet_id, title, kind, interval_days, sort_order').in('pet_id', ids).order('sort_order')
+      : { data: [] }
+    const tasks = (tr.data ?? []) as { pet_id: string; title: string; kind: string; interval_days: number | null }[]
+    const lines = ((pr.data ?? []) as { id: string; name: string }[])
+      .map((pet) => {
+        const mine = tasks.filter((x) => x.pet_id === pet.id)
+        const daily = mine.filter((x) => x.kind !== 'interval').map((x) => x.title)
+        const care = mine.filter((x) => x.kind === 'interval').map((x) => (x.interval_days ? `${x.title} (every ${x.interval_days} days)` : x.title))
+        const parts = [daily.length ? `daily: ${daily.join(', ')}` : '', care.length ? `care: ${care.join(', ')}` : ''].filter(Boolean)
+        return parts.length ? `${pet.name} — ${parts.join('; ')}` : ''
+      })
+      .filter(Boolean)
+    return lines.length ? { ...body, petTasks: lines } : body
+  } catch {
+    return body /* keep what the app sent */
+  }
+}
+
+// Someone just told "no" (the daily ceiling, the free month used up): their
+// next requests wait for the checks again instead of starting the model with
+// them, so a refused account cannot keep spending. Per warm instance.
+const refusedUntil = new Map<string, number>()
+const REFUSED_MS = 60_000
+
+/** The Home assistant. Latency (logs of 2026-12-21: ~0.6 s of every request
+ *  was spent AROUND the model): the model starts at once and the household
+ *  lookup, the abuse ceiling and the free-plan quota run WHILE it works; the
+ *  answer leaves before the counting, which finishes in waitUntil. A request
+ *  the checks refuse still gets its 429 / 402 — its model answer is dropped
+ *  (and its cost recorded). */
+async function assistant(body: any, db: any, householdP: Promise<string | null>, res: any, email: string, started: number) {
+  const rpcData = async (fn: string, args: Record<string, unknown>) => {
+    try {
+      const { data, error } = await db.rpc(fn, args)
+      return error ? null : data
+    } catch {
+      return null
     }
-    const { out, gap, usage } = await parseAssistant(body, process.env.ASSISTANT_SCHEMA === 'flat' ? 'flat' : 'grouped')
-    // How long the understanding took — the number that decides how voice feels.
+  }
+  // Metering is best-effort and fails OPEN: only an EXPLICIT "no" blocks.
+  // Free plan: ASSISTANT_FREE_MONTHLY a month per member.
+  const checksP = (async () => {
+    const household = await householdP
+    if (!db || !household) return { household, gate: null as any, quota: null as any }
+    const [gate, quota] = await Promise.all([
+      rpcData('ai_light_allowed', { p_household: household, p_kind: 'assistant', p_cap: ASSISTANT_CAP }),
+      rpcData('assistant_quota', { p_household: household, p_email: email, p_cap: ASSISTANT_FREE_MONTHLY }),
+    ])
+    return { household, gate, quota }
+  })()
+  const refusal = (c: { gate: any; quota: any }) =>
+    c.gate && c.gate.allowed === false
+      ? { status: 429, body: { error: 'paused' } }
+      : c.quota && c.quota.allowed === false && c.quota.reason !== 'no_household'
+        ? { status: 402, body: { error: 'assistant_limit', used: c.quota.used ?? ASSISTANT_FREE_MONTHLY, cap: ASSISTANT_FREE_MONTHLY } }
+        : null
+  const refuse = (r: { status: number; body: unknown }) => {
+    if (refusedUntil.size > 500) refusedUntil.clear()
+    refusedUntil.set(email, Date.now() + REFUSED_MS)
+    return res.status(r.status).json(r.body)
+  }
+  const costOf = (u: any) =>
+    // Cache reads bill at a tenth, cache writes (1-hour TTL) at twice the input rate.
+    ((u?.input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) * 0.1 + (u?.cache_creation_input_tokens ?? 0) * 2) * HAIKU_55.in +
+    (u?.output_tokens ?? 0) * HAIKU_55.out
+  const record = async (household: string | null, cost: number) => {
+    if (!db || !household) return
+    try {
+      await db.rpc('ai_light_record', { p_household: household, p_kind: 'assistant', p_cost: cost })
+    } catch {
+      /* metering write failure must not break a good response */
+    }
+  }
+  try {
+    // The checks come FIRST only for an account refused a moment ago, and for
+    // an old app whose pet tasks must be regrouped (that needs the household).
+    const tasksSent = strList(body?.petTasks, 20, 400)
+    const legacyTasks = tasksSent.length > 0 && !tasksSent.some((l) => /\b(daily|care):/.test(l))
+    if (legacyTasks || (refusedUntil.get(email) ?? 0) > Date.now()) {
+      const c = await checksP
+      const r = refusal(c)
+      if (r) return refuse(r)
+      if (legacyTasks) body = await regroupPetTasks(db, c.household, body)
+    }
+    const t0 = Date.now()
+    const modelP = parseAssistant(body, process.env.ASSISTANT_SCHEMA === 'flat' ? 'flat' : 'grouped')
+    modelP.catch(() => {}) // awaited below; never an unhandled rejection
+    const checks = await checksP
+    const checksMs = Date.now() - started
+    const r = refusal(checks)
+    if (r) {
+      waitUntil(modelP.then((m) => record(checks.household, costOf(m.usage))).catch(() => {}))
+      return refuse(r)
+    }
+    const { household, quota } = checks
+    const { out, gap, usage, cut } = await modelP
+    // How long the understanding took — the number that decides how voice
+    // feels. `pre` = before the model started, `checks` = when the checks were
+    // in (both from the start of the request), `cut` = the answer was read
+    // only as far as the app needs (then `out` is an estimate).
     console.log(JSON.stringify({
       roof_ms: Date.now() - t0,
       intent: out.intent,
@@ -836,38 +1004,24 @@ async function assistant(body: any, db: any, household: string | null, res: any,
       cr: (usage as any)?.cache_read_input_tokens ?? 0,
       cw: (usage as any)?.cache_creation_input_tokens ?? 0,
       out: (usage as any)?.output_tokens ?? 0,
+      cut: cut ? 1 : 0,
+      pre: t0 - started,
+      checks: checksMs,
+      total: Date.now() - started,
     }))
-    // Count it, and tell the app where the member stands (free plan only).
-    // The bookkeeping after the answer runs TOGETHER (it used to be up to
-    // three round trips in a row while the answer waited).
-    const u: any = usage
-    // Cache reads bill at a tenth, cache writes (1-hour TTL) at twice the input rate.
-    const cost =
-      ((u?.input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) * 0.1 + (u?.cache_creation_input_tokens ?? 0) * 2) * HAIKU_55.in +
-      (u?.output_tokens ?? 0) * HAIKU_55.out
-    const [q] = await Promise.all([
-      (async (): Promise<{ plus: true } | { used: number; cap: number } | null> => {
-        if (!db || !quota) return null
-        // Not understood = not counted against the free month (owner, 2026-11-17).
-        if (out.intent === 'unknown') return quota.plus ? { plus: true } : { used: quota.used ?? 0, cap: ASSISTANT_FREE_MONTHLY }
-        try {
-          const { data: n } = await db.rpc('assistant_use', { p_email: email })
-          return quota.plus ? { plus: true } : { used: typeof n === 'number' ? n : (quota.used ?? 0) + 1, cap: ASSISTANT_FREE_MONTHLY }
-        } catch {
-          return null /* a counting failure must not lose a good answer */
-        }
-      })(),
-      (async () => {
-        if (!db || !household) return
-        try {
-          await db.rpc('ai_light_record', { p_household: household, p_kind: 'assistant', p_cost: cost })
-        } catch {
-          /* metering write failure must not break a good response */
-        }
-      })(),
-      // The model's anonymised rewrite only — never `text` (see migration 088).
-      out.intent === 'unknown' ? recordGap(db, household, { kind: 'unknown', summary: gap, lang: str(body?.lang, 8) }, { email, body }) : Promise.resolve(),
-    ])
+    // Where the member stands (free plan only). Not understood = not counted
+    // against the free month (owner, 2026-11-17). The count itself is written
+    // after the answer has left, so `used` is the number read before + 1.
+    const counted = out.intent !== 'unknown'
+    const q = !db || !quota ? null : quota.plus ? { plus: true } : { used: (quota.used ?? 0) + (counted ? 1 : 0), cap: ASSISTANT_FREE_MONTHLY }
+    waitUntil(
+      Promise.all([
+        counted && db && quota ? Promise.resolve(db.rpc('assistant_use', { p_email: email })).catch(() => null) : null,
+        record(household, costOf(usage)),
+        // The model's anonymised rewrite only — never `text` (see migration 088).
+        out.intent === 'unknown' ? recordGap(db, household, { kind: 'unknown', summary: gap, lang: str(body?.lang, 8) }, { email, body }) : null,
+      ]).catch(() => {}),
+    )
     return res.status(200).json(q ? { ...out, quota: q } : out)
   } catch (err: any) {
     if (err instanceof Anthropic.APIError && /credit balance|billing/i.test(err.message ?? '')) {
@@ -904,9 +1058,12 @@ async function speak(body: any, db: any, household: string | null, res: any) {
   const key = process.env.AZURE_SPEECH_KEY
   const region = process.env.AZURE_SPEECH_REGION || 'eastus'
   if (!key) return res.status(503).json({ error: 'voice_off' })
-  const text = speakable(typeof body?.text === 'string' ? body.text : '')
-  if (!text) return res.status(400).json({ error: 'Missing text' })
   const lang = ROOF_VOICES[body?.lang] ? body.lang : 'pt'
+  // "Nudges" is the app's English name; read aloud in pt it sounds like
+  // "nudes" (owner, 2026-12-18). The pt/es name is "Avisos".
+  const raw = speakable(typeof body?.text === 'string' ? body.text : '')
+  const text = lang === 'en' ? raw : raw.replace(/\bnudges\b/gi, 'avisos').replace(/\bnudge\b/gi, 'aviso')
+  if (!text) return res.status(400).json({ error: 'Missing text' })
 
   if (!db) return res.status(503).json({ error: 'voice_off' })
   if (!household) return res.status(403).json({ error: 'no_household' })
@@ -1107,6 +1264,31 @@ function claimedEmail(token: string): string | null {
   }
 }
 
+// A Supabase session token is verified HERE, against the project's published
+// signing keys (cached in memory by jose), instead of a round trip to
+// /auth/v1/user on every request. A token this cannot verify (an older HS256
+// one, the keys unreachable) still goes to Supabase, as before. Trade-off: a
+// session signed out or a user deleted is accepted until its token expires
+// (an hour at most); household membership is still read live on each request.
+let supabaseKeys: ReturnType<typeof createRemoteJWKSet> | null = null
+async function verifiedEmail(token: string, supabaseUrl: string, anonKey: string): Promise<string | null> {
+  try {
+    supabaseKeys ??= createRemoteJWKSet(new URL(`${supabaseUrl}/auth/v1/.well-known/jwks.json`))
+    const { payload } = await jwtVerify(token, supabaseKeys, { issuer: `${supabaseUrl}/auth/v1`, audience: 'authenticated' })
+    if (typeof payload.email === 'string' && payload.email) return payload.email
+  } catch {
+    /* not verifiable here → ask Supabase */
+  }
+  try {
+    const r = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: anonKey, Authorization: `Bearer ${token}` } })
+    if (!r.ok) return null
+    const email = (await r.json())?.email
+    return typeof email === 'string' && email ? email : null
+  } catch {
+    return null
+  }
+}
+
 async function householdOf(db: any, email: string): Promise<string | null> {
   try {
     const { data } = await db.from('allowed_users').select('household_id').eq('email', email).maybeSingle()
@@ -1129,20 +1311,26 @@ export default async function handler(req: any, res: any) {
   }
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   const db = serviceKey ? createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } }) : null
-  // The household lookup runs WHILE the token is verified (one round trip
-  // instead of two before anything else can start — latency review
-  // 2026-12-08); its answer counts only if the verified email is the same.
+  // The household lookup starts on the token's (unverified) email claim while
+  // the token is verified; its answer counts only if the verified email is the
+  // same (latency review 2026-12-08). Verifying is local since 2026-12-21.
+  const started = Date.now()
   const claimed = claimedEmail(token)
-  const [userRes, guessed] = await Promise.all([
-    fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: anonKey, Authorization: `Bearer ${token}` } }),
-    db && claimed ? householdOf(db, claimed) : Promise.resolve(null),
-  ])
-  if (!userRes.ok) return res.status(401).json({ error: 'Unauthorized' })
-  const email = (await userRes.json())?.email
+  const guessed: Promise<string | null> = db && claimed ? householdOf(db, claimed) : Promise.resolve(null)
+  guessed.catch(() => {})
+  const email = await verifiedEmail(token, supabaseUrl, anonKey)
   if (!email) return res.status(401).json({ error: 'Unauthorized' })
-  const household: string | null = !db ? null : claimed === email ? guessed : await householdOf(db, email)
+  const householdP: Promise<string | null> = !db ? Promise.resolve(null) : claimed === email ? guessed : householdOf(db, email)
 
-  const isAssistant = req.query?.action === 'assistant'
+  // Roof's parse: the model starts now, the household and the limits are
+  // checked while it works (see `assistant`).
+  if (req.query?.action === 'assistant') {
+    const asked = req.body?.text
+    if (!asked || typeof asked !== 'string' || !asked.trim()) return res.status(400).json({ error: 'Missing text' })
+    if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'AI pings are not configured.' })
+    return assistant(req.body, db, householdP, res, email, started)
+  }
+  const household = await householdP
 
   // The app reports an understood-but-failed request: intent + reason code
   // ONLY (no text ever comes here). Needs no AI, so it skips the AI checks.
@@ -1170,39 +1358,18 @@ export default async function handler(req: any, res: any) {
   }
 
   // Cost metering (best-effort, fails OPEN): the service-role-only ceiling is
-  // checked before spending. For the assistant the free-plan quota is read in
-  // the same round trip (latency review 2026-12-08).
-  // Free plan: 5 a month per member. Only an EXPLICIT "no" blocks — an RPC
-  // error (or the migration not applied yet) leaves the feature working.
-  const rpcData = async (fn: string, args: Record<string, unknown>) => {
+  // checked before spending. Only an EXPLICIT "no" blocks.
+  let gate: any = null
+  if (db && household) {
     try {
-      const { data, error } = await db!.rpc(fn, args)
-      return error ? null : data
+      const { data, error } = await db.rpc('ai_light_allowed', { p_household: household, p_kind: 'nudge', p_cap: DAILY_CAP })
+      gate = error ? null : data
     } catch {
-      return null
+      gate = null
     }
   }
-  const [gate, quota]: [any, any] =
-    db && household
-      ? await Promise.all([
-          rpcData('ai_light_allowed', {
-            p_household: household,
-            p_kind: isAssistant ? 'assistant' : 'nudge',
-            p_cap: isAssistant ? ASSISTANT_CAP : DAILY_CAP,
-          }),
-          isAssistant ? rpcData('assistant_quota', { p_household: household, p_email: email, p_cap: ASSISTANT_FREE_MONTHLY }) : Promise.resolve(null),
-        ])
-      : [null, null]
   if (gate && gate.allowed === false) {
-    if (isAssistant) return res.status(429).json({ error: 'paused' })
     return res.status(429).json({ error: 'AI nudges are paused for now — try a preset.' })
-  }
-
-  if (isAssistant) {
-    if (quota && quota.allowed === false && quota.reason !== 'no_household') {
-      return res.status(402).json({ error: 'assistant_limit', used: quota.used ?? ASSISTANT_FREE_MONTHLY, cap: ASSISTANT_FREE_MONTHLY })
-    }
-    return assistant(req.body, db, household, res, email, quota)
   }
 
   try {

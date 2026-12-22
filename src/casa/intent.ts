@@ -62,7 +62,8 @@ export type Intent =
   | { intent: 'open_document'; title: string; person: string }
   | { intent: 'day_summary'; date: string }
   /** `view`: the whole routine, or only what's late; absent = what's left today. */
-  | { intent: 'pets_due'; pet: string; view?: 'routine' | 'overdue' }
+  /** `tasks`: the routine tasks a yes/no question is about ("a Lola já comeu?"). */
+  | { intent: 'pets_due'; pet: string; view?: 'routine' | 'overdue'; tasks?: string[] }
   | { intent: 'family_info'; person: string; field: FamilyField | '' }
   | { intent: 'open_app'; app: string; budget?: string; date?: string }
   | { intent: 'start_game'; game: string }
@@ -316,7 +317,8 @@ export function fromServer(j: Record<string, unknown> | null, today: string): In
       return { intent: 'day_summary', date }
     case 'pets_due': {
       const view = str('pet_view')
-      return { intent: 'pets_due', pet: str('pet'), ...(view === 'routine' || view === 'overdue' ? { view } : {}) }
+      // "Já deram comida pra Lola?" names the tasks it asks about → a yes/no answer.
+      return { intent: 'pets_due', pet: str('pet'), ...(view === 'routine' || view === 'overdue' ? { view } : items.length ? { tasks: items } : {}) }
     }
     case 'family_info':
       return { intent: 'family_info', person: str('person'), field: str('field') as FamilyField | '' }

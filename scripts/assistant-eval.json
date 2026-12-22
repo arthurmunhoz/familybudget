@@ -1754,6 +1754,44 @@
           "Passeio"
         ]
       }
+    },
+    {
+      "text": "já deram comida para a Lola?",
+      "expect": {
+        "intent": "pets_due",
+        "pet": "Lola",
+        "pet_view": "due",
+        "items": ["Comida"]
+      }
+    },
+    {
+      "text": "a Athena já comeu?",
+      "context": {
+        "pets": ["Athena"],
+        "petKinds": ["Athena = dog"],
+        "petTasks": ["Athena — daily: Almoço, Jantar, Passeio; care: Banho (every 15 days)"]
+      },
+      "expect": {
+        "intent": "pets_due",
+        "pet": "Athena",
+        "items": ["Almoço", "Jantar"]
+      }
+    },
+    {
+      "text": "alguém já passeou com a Lola hoje?",
+      "expect": {
+        "intent": "pets_due",
+        "pet": "Lola",
+        "items": ["Passeio"]
+      }
+    },
+    {
+      "text": "o que falta fazer para a Lola hoje?",
+      "expect": {
+        "intent": "pets_due",
+        "pet": "Lola",
+        "items": []
+      }
     }
   ]
 }

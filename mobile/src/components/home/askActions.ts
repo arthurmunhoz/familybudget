@@ -612,7 +612,38 @@ export async function actMore(intent: Intent, env: ActEnv): Promise<ActionAnswer
       )
     }
     case 'pets_due': {
-      // Only the whole-routine view lands here (AskSheet shows the rest).
+      // A yes/no question about tasks ("a Lola já comeu?") gets a yes/no
+      // answer (owner, 2026-12-21: Roof listed what was left, never "no").
+      if (!intent.view && intent.tasks?.length) {
+        const asked = await petWho(intent.pet, intent.tasks, today)
+        if (!asked.length) return null
+        const nameOf = (email: string) => first(profiles.find((p) => p.email === email)) || email.split('@')[0]
+        // "Almoço e Jantar" — by hand: Hermes has no Intl.ListFormat.
+        const and = locale.startsWith('pt') ? 'e' : locale.startsWith('es') ? 'y' : 'and'
+        const join = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`)
+        const onePet = new Set(asked.map((x) => x.pet)).size === 1
+        const what = (xs: typeof asked) =>
+          onePet ? t('ask.petDidOf', { tasks: join(xs.map((x) => x.task)), pet: xs[0].pet }) : join(xs.map((x) => `${x.task} (${x.pet})`))
+        const done = asked.filter((x) => x.by)
+        const left = asked.filter((x) => !x.by)
+        const doers = [...new Set(done.map((x) => x.by!))]
+        const head = !left.length
+          ? doers.length === 1
+            ? t('ask.petDidYesBy', { name: nameOf(doers[0]), what: what(done) })
+            : t('ask.petDidYes', { what: what(done), count: done.length })
+          : !done.length
+            ? t('ask.petDidNo', { what: what(left), count: left.length })
+            : t('ask.petDidPart', { done: join(done.map((x) => x.task)), left: what(left) })
+        return say(head, {
+          rows:
+            asked.length > 1
+              ? asked.slice(0, 10).map((x) => ({ emoji: x.by ? '✅' : '⏳', title: onePet ? x.task : `${x.task} · ${x.pet}`, sub: x.by ? nameOf(x.by) : t('ask.petWhoNotYet') }))
+              : [],
+          summary: head,
+          open: { label: t('ask.openPets'), path: '/pets' },
+        })
+      }
+      // Otherwise only the whole-routine view lands here (AskSheet shows the rest).
       if (intent.view !== 'routine') return null
       const list = await petRoutine(intent.pet, today)
       const names = list.map((x) => x.pet).join(', ')
