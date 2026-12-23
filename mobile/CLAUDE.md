@@ -1541,6 +1541,14 @@ Architecture, systems, remaining setup, and the improvement backlog are in
   for times and one-off dates; Money's `DatePickerModal` and Pet Care's
   `DateField` are the same shape. An inline iOS spinner pushed Save down the
   page in the calendar event form (2026-10-11).
+  **Android: a date picker with a `maximumDate` must also get a
+  `minimumDate`** — datetimepicker 9.2.1 clamps every pick to a missing min of
+  0 (1 Jan 1970 UTC = 31 Dec 1969 in Brazil): a 1963 birthday jumped to 1969,
+  then to 31 Dec. `PickerSheet` defaults it to 1900 (2026-12-18).
+- **Profile photo (`EditProfile`)**: the cropped photo shows at once with a
+  spinner while it uploads, and Save WAITS for the upload — saving mid-upload
+  kept the old photo ("cropped, nothing happened", Android, 2026-12-18).
+  Picker errors alert; Android's `getPendingResultAsync` is read on mount.
 - Icons: `lucide-react-native`. Images: `expo-image` + `@/lib/signedUrls`. Dates:
   `@react-native-community/datetimepicker`. Camera/photos: `expo-image-picker` +
   `expo-image-manipulator`. Files: `expo-document-picker` + `expo-file-system`

@@ -6,9 +6,9 @@
 // 2026-11 redesign: this was a tall stack of labelled boxes with eight
 // accent-filled blood-type chips and permanently visible unit pills. Now:
 // compact rows, a picker for blood type, and the unit as a small "lb ⌄" chip.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
-import { Alert, Modal, StyleSheet, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, Modal, Platform, StyleSheet, TextInput, View } from 'react-native'
 import { Pressable } from '@/components/Pressable'
 import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
@@ -30,7 +30,6 @@ import {
 } from 'lucide-react-native'
 
 import { supabase } from '@/lib/supabase'
-import { getSignedUrl } from '@/lib/signedUrls'
 import * as Localization from 'expo-localization'
 import { formatDay } from '@/lib/format'
 import { fieldsUsed, track } from '@/lib/analytics'
@@ -400,6 +399,57 @@ export function EditProfile({
     setForm((f) => ({ ...f, [k]: v }))
   }
 
+  // The photo upload in flight, if any: Save waits for it. On Android a
+  // mother picked + cropped a photo, saw nothing change (the old photo stayed,
+  // faded, while it uploaded over 4G), tapped Save — and the profile was saved
+  // with the OLD photo (owner, 2026-12-18). Now the cropped photo shows at
+  // once with a spinner, and Save holds until the upload lands.
+  const upload = useRef<Promise<string | null> | null>(null)
+
+  function takePicked(res: ImagePicker.ImagePickerResult) {
+    const asset = !res.canceled ? res.assets?.[0] : undefined
+    if (!asset) return
+    setPhotoPreview(asset.uri)
+    setUploadingPhoto(true)
+    let job: Promise<string | null> | null = null
+    job = (async (): Promise<string | null> => {
+      try {
+        // Downscale to a small square-ish avatar to keep storage light.
+        const manipulated = await ImageManipulator.manipulate(asset.uri).resize({ width: 512 }).renderAsync()
+        const saved = await manipulated.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 })
+        // Read the resized JPEG's bytes and upload directly (no base64 round-trip).
+        const buffer = await new File(saved.uri).arrayBuffer()
+        const path = `${profile.household_id}/avatars/${randomId()}.jpg`
+        const { error } = await supabase.storage
+          .from('documents')
+          .upload(path, buffer, { contentType: 'image/jpeg', cacheControl: '604800' })
+        if (error) throw error
+        set('avatar_path', path)
+        return path
+      } catch {
+        setPhotoPreview(initialPhoto)
+        Alert.alert(t('family.photoFailed'))
+        return null
+      } finally {
+        if (upload.current === job) upload.current = null
+        setUploadingPhoto(false)
+      }
+    })()
+    upload.current = job
+  }
+
+  // Android may destroy the app's activity while the gallery / cropper is in
+  // front (low memory): the pick then comes back here, not to the await.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    void ImagePicker.getPendingResultAsync()
+      .then((r) => {
+        if (r && 'assets' in r) takePicked(r)
+      })
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   async function pickPhoto() {
     if (uploadingPhoto) return
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync()
@@ -407,37 +457,19 @@ export function EditProfile({
       Alert.alert(t('family.photoFailed'))
       return
     }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 1,
-    })
-    if (res.canceled || !res.assets?.[0]) return
-
-    setUploadingPhoto(true)
     try {
-      // Downscale to a small square-ish avatar to keep storage light.
-      const manipulated = await ImageManipulator.manipulate(res.assets[0].uri)
-        .resize({ width: 512 })
-        .renderAsync()
-      const saved = await manipulated.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 })
-
-      // Read the resized JPEG's bytes and upload directly (no base64 round-trip).
-      const buffer = await new File(saved.uri).arrayBuffer()
-      const path = `${profile.household_id}/avatars/${randomId()}.jpg`
-      const { error } = await supabase.storage
-        .from('documents')
-        .upload(path, buffer, { contentType: 'image/jpeg', cacheControl: '604800' })
-      if (error) throw error
-
-      set('avatar_path', path)
-      const url = await getSignedUrl(path)
-      setPhotoPreview(url ?? saved.uri)
+      takePicked(
+        await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsEditing: true,
+          aspect: [1, 1],
+          quality: 1,
+        }),
+      )
     } catch {
+      // The cropper failed (it used to vanish without a word).
       Alert.alert(t('family.photoFailed'))
     }
-    setUploadingPhoto(false)
   }
 
   function removePhoto() {
@@ -450,7 +482,10 @@ export function EditProfile({
     setSaving(true)
     const clean = (v: string) => (v.trim() ? v.trim() : null)
     const oldAvatar = mine?.avatar_path ?? null
-    const newAvatar = clean(form.avatar_path)
+    // A photo still uploading: wait for it (its path isn't in `form` yet).
+    const pending = upload.current
+    const uploaded = pending ? await pending : null
+    const newAvatar = uploaded ?? clean(form.avatar_path)
 
     // Name first: if it fails, bail before touching anything else rather than
     // half-saving.
@@ -547,7 +582,7 @@ export function EditProfile({
               accessibilityRole="button"
               accessibilityLabel={photoPreview ? t('family.changePhoto') : t('family.addPhoto')}
             >
-              <View style={[styles.photo, { backgroundColor: tint, opacity: uploadingPhoto ? 0.5 : 1 }]}>
+              <View style={[styles.photo, { backgroundColor: tint }]}>
                 {photoPreview ? (
                   <Image source={{ uri: photoPreview }} style={styles.photo} contentFit="cover" />
                 ) : (
@@ -555,6 +590,11 @@ export function EditProfile({
                     {initialOf(displayName || profile.display_name)}
                   </Txt>
                 )}
+                {uploadingPhoto ? (
+                  <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }]}>
+                    <ActivityIndicator color="#fff" />
+                  </View>
+                ) : null}
               </View>
               <View style={[styles.fab, { backgroundColor: c.text, borderColor: c.sheet }]}>
                 <Camera size={13} color={c.sheet} />

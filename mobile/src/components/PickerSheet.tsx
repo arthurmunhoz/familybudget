@@ -21,6 +21,8 @@ import { useBottomGap } from '@/hooks/useBottomGap'
 import { useI18n } from '@/hooks/useI18n'
 import { fonts, sp, useTheme } from '@/theme/theme'
 
+const ANDROID_MIN_DATE = new Date(1900, 0, 1)
+
 export function PickerSheet({
   visible,
   mode,
@@ -60,7 +62,12 @@ export function PickerSheet({
         mode={mode}
         display="default"
         value={value}
-        minimumDate={minimumDate}
+        // Always a floor on Android: with a maximumDate and no minimumDate the
+        // library clamps every pick to a min of 0 (1970-01-01 UTC = 31 Dec
+        // 1969 in Brazil) — a mother's 1963 birthday jumped to 1969, then to
+        // 31 Dec (owner, 2026-12-18; datetimepicker 9.2.1,
+        // RNDatePickerDialogFragment's OnDateChangedListener).
+        minimumDate={minimumDate ?? (mode === 'date' ? ANDROID_MIN_DATE : undefined)}
         maximumDate={maximumDate}
         onChange={(event, date) => {
           onClose()
