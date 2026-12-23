@@ -132,6 +132,7 @@ import {
 import { categoriesContext, documentsContext, petTasksContext } from '@/lib/assistantActions'
 import { fetchPingPresets, presetText, sendPing } from '@/lib/pings'
 import { usePlus } from '@/lib/plus'
+import { EARLY_SETTLE_MS, mayEndEarly } from '@/lib/assistantEarly'
 import { sameWords, wordCount } from '@/lib/assistantQuick'
 import { categoryById } from '@/lib/categories'
 import { formatMoney, periodLabel } from '@/lib/format'
@@ -466,20 +467,61 @@ export function AskSheet({
   // final text is the same words, the answer is already on its way. Plus
   // only (a free plan counts every request), at most 2 per request, and
   // never for what needs no server (assistantQuick).
+  //
+  // A QUESTION understood that way also ends the listening sooner
+  // (2026-12-23): EARLY_SETTLE_MS after the last word instead of the full
+  // pause — see lib/assistantEarly for why only questions. Anything that
+  // writes keeps the full pause, so half a sentence never becomes an event.
   const aheadRef = useRef<{ text: string; p: ReturnType<typeof understandWithSource> } | null>(null)
   const aheadCount = useRef(0)
+  const heardNow = useRef('')
+  const wordsAt = useRef(0)
+  const endListen = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => {
+    heardNow.current = heardText
+    endListen.current = wakeLive ? onWakeStop : voice.stop
+  })
+  useEffect(() => {
+    wordsAt.current = Date.now()
+  }, [heardText])
   useEffect(() => {
     const said = heardText.trim()
-    if (!hearing || busy || isFree || aheadCount.current >= 2 || wordCount(said) < 3) return
-    if (aheadRef.current && sameWords(aheadRef.current.text, said)) return
-    const id = setTimeout(() => {
-      const loaded = ctxRef.current
-      if (!loaded || !openRef.current) return
-      aheadCount.current++
-      aheadRef.current = { text: said, p: loaded.then((ctx) => understandWithSource(said, askContext(ctx))) }
-      aheadRef.current.p.catch(() => {})
-    }, AHEAD_STABLE_MS)
-    return () => clearTimeout(id)
+    if (!hearing || busy || isFree || wordCount(said) < 3) return
+    let early: ReturnType<typeof setTimeout> | undefined
+    let live = true
+    const watch = (mine: NonNullable<typeof aheadRef.current>) => {
+      void mine.p.then(
+        (r) => {
+          // Still the same words, still listening, and a whole question.
+          if (!live || aheadRef.current !== mine || !sameWords(heardNow.current, said)) return
+          if ((r.source !== 'server' && r.source !== 'quick') || !mayEndEarly(r.intent?.intent, said)) return
+          early = setTimeout(
+            () => {
+              if (live && openRef.current && sameWords(heardNow.current, said)) endListen.current?.()
+            },
+            Math.max(0, EARLY_SETTLE_MS - (Date.now() - wordsAt.current)),
+          )
+        },
+        () => {},
+      )
+    }
+    let id: ReturnType<typeof setTimeout> | undefined
+    if (aheadRef.current && sameWords(aheadRef.current.text, said)) watch(aheadRef.current)
+    else if (aheadCount.current < 2) {
+      id = setTimeout(() => {
+        const loaded = ctxRef.current
+        if (!loaded || !openRef.current) return
+        aheadCount.current++
+        aheadRef.current = { text: said, p: loaded.then((ctx) => understandWithSource(said, askContext(ctx))) }
+        aheadRef.current.p.catch(() => {})
+        watch(aheadRef.current)
+      }, AHEAD_STABLE_MS)
+    }
+    return () => {
+      live = false
+      if (id) clearTimeout(id)
+      if (early) clearTimeout(early)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heardText, hearing, busy, isFree])
   // A conversation by voice keeps listening after each answer (owner,

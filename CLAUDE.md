@@ -506,6 +506,20 @@ off the moment they ack (optimistic + Realtime).
     keep identical) answers "o que tem na lista de compras?" and "… na lista
     do <a list the household has>?" with NO server call: whole-sentence
     matches only. Add a phrase there only if it can mean nothing else.
+- **Roof latency, round 4 (2026-12-23).**
+  - `GROUPS` order in `api/suggest-ping.ts` is latency: the model writes every
+    group BEFORE the intent's own, so `pet` moved to second (it sat after cal +
+    money + calc: a pet question waited ~145 tokens, ~0.4 s, of other areas'
+    defaults). It costs calendar / money requests ~30 tokens. In-session eval
+    after the move: 179/180, the same one miss as before (#109).
+  - The phone ends the listening EARLY only for questions
+    (`mobile/src/lib/assistantEarly.ts`, wired in AskSheet's ahead effect):
+    when the words sent ahead came back as a read-only intent and don't end
+    mid-phrase, the mic stops `EARLY_SETTLE_MS` (900 ms) after the last word
+    instead of `SPEECH_SETTLE_MS` (1.5 s). Owner's condition: a pause to think
+    must not turn half a sentence into an action — so anything that WRITES,
+    leaves the sheet or is a calculator keeps the full pause. Don't lower
+    `SPEECH_SETTLE_MS` itself. Not on Modo Casa (Azure already ends at 800 ms).
 - **A yes/no pet question gets a yes/no answer (2026-12-21).** "Já deram comida
   pra Athena?" is `pets_due` with `items` = the routine tasks it asks about;
   the clients turn that into `tasks` and answer "Ainda não. Faltam Almoço e

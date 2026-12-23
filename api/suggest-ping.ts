@@ -442,6 +442,16 @@ const ASSISTANT_SCHEMA = {
 const TOP = ['intent', 'then', 'date', 'person', 'title', 'ref', 'reply', 'gap']
 const GROUPS: Record<string, { keys: string[]; for: string; note?: string }> = {
   shop: { keys: ['items', 'store'], for: 'add_items, move_items, clear_checked, uncheck_items, list_items, find_items, check_items, remove_items, create_list, edit_item' },
+  // ORDER IS LATENCY: the answer is read only up to the intent's own group
+  // (groupedCut), and the model writes every group before it. pet sat after
+  // cal + money + calc, so "já deram comida pra Athena?" waited ~145 tokens
+  // (~0.4 s) of other areas' defaults (2026-12-22); second, it costs calendar
+  // and money requests ~30 tokens. Re-run the eval after any reorder.
+  pet: {
+    keys: ['pet', 'pet_view', 'items', 'pet_event_type', 'new_date', 'amount'],
+    for: 'pets_due, pet_done, pet_log, pet_next, pet_weight, pet_who',
+    note: 'Any shot (antirrábica, V10, rabies) is pet_event_type "vaccine", never "medication".',
+  },
   cal: {
     keys: ['scope', 'date_end', 'time', 'end_time', 'recurrence', 'event_kind', 'location', 'notes', 'reminder', 'new_title', 'new_date'],
     for: 'agenda, add_event, edit_event, find_event, move_event, remove_event, free_check',
@@ -451,11 +461,6 @@ const GROUPS: Record<string, { keys: string[]; for: string; note?: string }> = {
     for: 'add_money, money_summary, list_money, fix_money, remove_money, open_app (a budget named)',
   },
   calc: { keys: ['amount', 'people', 'split_mode', 'tip_pct', 'percent', 'deals'], for: 'split_bill, discount, better_deal' },
-  pet: {
-    keys: ['pet', 'pet_view', 'items', 'pet_event_type', 'new_date', 'amount'],
-    for: 'pets_due, pet_done, pet_log, pet_next, pet_weight, pet_who',
-    note: 'Any shot (antirrábica, V10, rabies) is pet_event_type "vaccine", never "medication".',
-  },
   family: { keys: ['field', 'value'], for: 'family_info, family_update' },
   nudge: { keys: ['urgent'], for: 'send_nudge' },
   open: { keys: ['app'], for: 'open_app' },
