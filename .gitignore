@@ -24,3 +24,8 @@ dist-ssr
 *.sw?
 .vercel
 mobile/*.aab
+
+# Marketing (posts, ads, videos) stays on the Mac, never in the repo.
+# The fact sheet is the exception: the landing page's copy is checked against it.
+/marketing/*
+!/marketing/fact-sheet.md

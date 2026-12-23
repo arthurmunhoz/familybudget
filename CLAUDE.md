@@ -819,6 +819,11 @@ here too:
   exactly like "the env var didn't work". Pushing to GitHub
   does NOT deploy. Production domain: one-roof-app.vercel.app.
 - Commit messages: plain, descriptive, no Co-Authored-By/AI trailers.
+- **Marketing is never committed** (owner, 2026-12-23): posts, ads, videos and
+  plans live in `marketing/`, which is gitignored, so they exist only on the
+  owner's Mac — don't `git add -f` them, and don't delete them (no copy in git).
+  Only `marketing/fact-sheet.md` is tracked, because the landing copy traces to
+  it. Store listing assets (`mobile/store/`) are part of the app and stay.
 - This repo pushes with a repo-local git identity + SSH key (already
   configured via `core.sshCommand`); don't change global git config.
 - Working interactively with Arthur? Present the change (screenshot, copy,
