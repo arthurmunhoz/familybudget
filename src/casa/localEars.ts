@@ -17,7 +17,7 @@
 
 import { supabase } from '../lib/supabase'
 import { API_BASE } from './util'
-import { afterWake, heardCasaCall, meaningfulRequest, type EarsHandlers, type EarsState } from './wake'
+import { afterWake, heardCasaCall, isJustCall, meaningfulRequest, type EarsHandlers, type EarsState } from './wake'
 
 const VOSK_JS = '/vosk/vosk-0.0.8.js'
 /** One model per language that has a wake phrase on Android. pt only so far:
@@ -185,7 +185,8 @@ const TOKEN_REUSE_MS = 8 * 60 * 1000
 function sttToken(): Promise<{ token: string; region: string } | null> {
   if (tokenCache && Date.now() - tokenCache.at < TOKEN_REUSE_MS) return tokenCache.tok
   const tok = fetchSttToken().then((t) => {
-    if (!t) tokenCache = null
+    // No token (not Plus, offline): ask again in a minute, not per phrase.
+    if (!t) tokenCache = { at: Date.now() - TOKEN_REUSE_MS + 60_000, tok: Promise.resolve(null) }
     return t
   })
   tokenCache = { at: Date.now(), tok }
@@ -274,8 +275,21 @@ async function fetchSttToken(): Promise<{ token: string; region: string } | null
 const STT_LOCALE: Record<string, string> = { pt: 'pt-BR', en: 'en-US', es: 'es-MX' }
 const SEGMENT_SILENCE_MS = 800 // Azure closes a phrase after this much quiet
 
+/** A small ring of what the ears did, for debugging on the tablet over CDP
+ *  (`window.__roofLog`). Text only, never audio; kept on the device. */
+const dbg = (...a: unknown[]) => {
+  const w = window as unknown as { __roofLog?: unknown[][] }
+  const log = (w.__roofLog ??= [])
+  log.push([Math.round(performance.now()), ...a])
+  if (log.length > 300) log.shift()
+}
+
 /** The text so far is a request (not just "Oi Casa" or a filler)? */
-const requestIn = (text: string): string => afterWake(text) ?? meaningfulRequest(text)
+const requestIn = (text: string): string => {
+  const r = afterWake(text) ?? meaningfulRequest(text)
+  // "Oi Casa. Oi Casa." (called twice) is still no request.
+  return isJustCall(r) ? '' : r
+}
 
 /** One request streamed to Azure while it's spoken. Audio written before the
  *  connection is up is queued (the SDK buffers it too), so nothing is lost to
@@ -323,6 +337,7 @@ class LiveStt {
   private async start(lang: string) {
     try {
       const ready = takeStandby(lang)
+      dbg('stt start', ready ? 'standby' : 'fresh')
       const sdk = await loadSdk()
       let wired = ready
       if (!wired) {
@@ -339,14 +354,19 @@ class LiveStt {
       this.push = push
       this.rec = rec
       rec.recognizing = (_s, e) => {
+        dbg('stt partial', e.result.text)
         if (!this.done) this.onPartial(`${this.heard()} ${e.result.text ?? ''}`.trim())
       }
       rec.recognized = (_s, e) => {
+        dbg('stt final', e.result.reason, e.result.text)
         if (this.done || e.result.reason !== sdk.ResultReason.RecognizedSpeech || !e.result.text) return
         this.segments.push(e.result.text)
         const all = this.heard()
         if (!this.callSeen) {
+          // Azure may close "Oi," as a phrase of its own: wait for the next.
+          if (!heardCasaCall(all) && isJustCall(all)) return
           if (!heardCasaCall(all)) {
+            dbg('stt no call', all)
             this.onNoCall?.()
             this.finishWith(null)
             return
@@ -359,13 +379,17 @@ class LiveStt {
         }
       }
       rec.canceled = (_s, e) => {
+        dbg('stt canceled', e.reason, e.errorDetails)
         if (e.reason === sdk.CancellationReason.Error) {
           console.warn('[roof] live stt', e.errorCode, e.errorDetails)
           if (!this.segments.length) return this.fail()
         }
         this.finishWith(this.heard())
       }
-      rec.sessionStopped = () => this.finishWith(this.heard())
+      rec.sessionStopped = () => {
+        dbg('stt stopped')
+        this.finishWith(this.heard())
+      }
       for (const b of this.queue) push.write(b)
       this.queue = []
       if (this.ended) push.close()
@@ -469,6 +493,7 @@ export class LocalEars {
   private capStart = 0
   private capVoice = false
   private capLastVoice = 0
+  private capLastTalk = 0 // loud audio, which may be just Roof's own chime
   private deafUntil = 0
   private gen = 0
 
@@ -613,6 +638,7 @@ export class LocalEars {
     rec.on('partialresult', (m) => {
       this.got++
       const partial = m.result.partial ?? ''
+      if (partial) dbg('vosk partial', partial, this.sent - this.got)
       if (this.mode !== 'wake' || this.cap || !/\boi\b/.test(partial)) return
       readyStt(this.lang) // an "oi…": maybe the call — connect to Azure now
       // The call is already in the partial (~0.7–1 s after it was said; the
@@ -634,6 +660,7 @@ export class LocalEars {
     })
     rec.on('result', (m) => {
       this.got++
+      dbg('vosk final', m.result.text, (m.result.result ?? []).map((w) => `${w.word}:${w.conf.toFixed(2)}`).join(' '))
       this.onFinal(m.result.text ?? '', m.result.result ?? [])
     })
     this.rec = rec
@@ -662,7 +689,9 @@ export class LocalEars {
     // the call itself as "already talking" closed Roof 1 s after a bare "Oi
     // Casa". A request said in the same breath is in the seed and reaches
     // Azure anyway, which ends the capture as soon as it holds a request.
-    this.startCapture(this.callAudio(), DEAF_AFTER_WAKE_MS, false, true)
+    const seed = this.callAudio()
+    dbg('wake', quiet ? 'partial' : 'final', `seed ${Math.round((seed.length * CHUNK * 1000) / this.rate)}ms`)
+    this.startCapture(seed, DEAF_AFTER_WAKE_MS, false, true)
     this.h.onWake(quiet)
     this.emitState()
   }
@@ -713,8 +742,14 @@ export class LocalEars {
       },
       (text) => {
         if (my !== this.gen || this.live !== live) return
+        // "oi", "oi cas": the call itself, still coming in — showing it read
+        // as Roof mishearing (the tablet video, 2026-12-18).
         const req = requestIn(text)
-        if (req) this.h.onHeard(req)
+        if (!req || isJustCall(req) || isJustCall(text)) return
+        this.h.onHeard(req)
+        // Words past the call: the request has started (see onAudio).
+        this.capVoice = true
+        this.capLastVoice = performance.now()
       },
       byCall
         ? () => {
@@ -736,6 +771,7 @@ export class LocalEars {
     this.capStart = now
     this.capVoice = alreadySaid
     this.capLastVoice = alreadySaid ? this.lastVoiceAt : 0
+    this.capLastTalk = this.capLastVoice
     this.deafUntil = now + deafMs
   }
 
@@ -821,10 +857,14 @@ export class LocalEars {
       // the queue drain, so the delay never builds past ~1 s. (Removing the
       // recognizer does NOT drop its queued audio — tried: 24 s.)
       if (this.sent - this.got > MAX_BACKLOG) {
+        dbg('skip phrase', this.sent - this.got)
         this.dec = 'skipping'
         return
       }
       this.dec = 'feeding'
+      // Maybe the call: connect to Azure now (one token / socket a minute at
+      // most) — waiting for the decoder's "oi" left it ~1.7 s late.
+      readyStt(this.lang)
       this.decStart = now
       // A little pre-roll too, so a call's first syllable isn't lost. The
       // backlog is measured from here: counting the pre-roll in it cut EVERY
@@ -905,14 +945,24 @@ export class LocalEars {
     if (this.cap) {
       this.cap.push(data)
       this.live?.write(data, this.rate)
-      if (talking && now >= this.deafUntil) {
+      if (talking && now >= this.deafUntil) this.capLastTalk = now
+      // While Azure streams, the request starts only when it hears WORDS
+      // beyond the call (its partials set capVoice): loudness alone counted
+      // Roof's own chime and the room as "talking", so a bare "Oi Casa" ended
+      // 1 s later and closed (the tablet video, 2026-12-18). Without Azure,
+      // loudness is all there is.
+      const streaming = !!this.live && !this.live.broken
+      if (this.capLastTalk && (!streaming || this.capVoice)) {
         this.capVoice = true
-        this.capLastVoice = now
+        this.capLastVoice = Math.max(this.capLastVoice, this.capLastTalk)
       }
       const ended = this.capVoice && now - this.capLastVoice > END_SILENCE_MS
       const nothing = !this.capVoice && now - this.capStart > WAIT_MS
       const tooLong = now - this.capStart > MAX_MS
-      if (ended || nothing || tooLong) void this.finish(!nothing)
+      if (ended || nothing || tooLong) {
+        dbg('capture end', ended ? 'pause' : nothing ? 'nothing' : 'too long')
+        void this.finish(!nothing)
+      }
     }
   }
 

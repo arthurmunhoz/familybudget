@@ -23,18 +23,26 @@ const NAME =
 // the same in every accent. Only right after a greeting, since "casa" alone
 // is an everyday word ("vou pra casa"). English keeps "Hey Roof".
 const CASA_CALL = '(?:oi|oii|oie|ei|hey|ola|oye|hola|e ai)'
+// How Azure writes a quick "Casa" (the tablet, 2026-12-18: "Oi cas." closed
+// Roof on a real call).
+const CASA_WORD = '(?:casa|cas|cass|cassa|caza|kasa|kaza|kas|gasa|casas)'
 const WAKE = new RegExp(
   // A bare name at the very start counts too: Chrome's pt-BR recogniser often
   // drops the "Ei" and writes just "Rufi…" (owner, 2026-11-13).
-  `(?:^|\\s)(?:${CALL_STRONG}\\s+(?:${NAME}|${SOUNDS_LIKE})|${CALL_WEAK}\\s+${NAME})(?:\\s|$)|^(?:roof|rufi|rufe|rufy|roofie|roofy)(?:\\s|$)|(?:^|\\s)${CASA_CALL}\\s+casa(?:\\s|$)`,
+  `(?:^|\\s)(?:${CALL_STRONG}\\s+(?:${NAME}|${SOUNDS_LIKE})|${CALL_WEAK}\\s+${NAME})(?:\\s|$)|^(?:roof|rufi|rufe|rufy|roofie|roofy)(?:\\s|$)|(?:^|\\s)${CASA_CALL}\\s+${CASA_WORD}(?:\\s|$)`,
 )
 
 /** Did a transcript hear the "Oi Casa" call itself (any greeting + "casa")?
  *  Android's on-device spotter opens Roof; Azure's transcript of the same
  *  audio must agree before a request is acted on (a synthetic chat opened
  *  Roof and nearly booked "visitar a vovó", 2026-12-18). */
-const CASA_ONLY = new RegExp(`(?:^|\\s)${CASA_CALL}\\s+casa(?:\\s|$)`)
+const CASA_ONLY = new RegExp(`(?:^|\\s)${CASA_CALL}\\s+${CASA_WORD}(?:\\s|$)`)
 export const heardCasaCall = (text: string): boolean => CASA_ONLY.test(fold(text))
+
+/** Nothing but (the start of) the call: "", "Oi", "Oi ca", "Oi, Casa." —
+ *  not worth showing as the request, and not the request starting yet. */
+const CALL_ONLY = new RegExp(`^(?:${CASA_CALL}(?:\\s+(?:${CASA_WORD}|c|ca|k|ka))?)?$`)
+export const isJustCall = (text: string): boolean => CALL_ONLY.test(fold(text))
 
 const FILLERS = new Set(['er', 'err', 'erm', 'uh', 'uhh', 'um', 'umm', 'hum', 'hm', 'hmm', 'ah', 'ahn', 'eh', 'e', 'a', 'o', 'oh', 'ai', 'ei', 'hey', 'ok', 'okay', 'roof', 'ne', 'tipo', 'entao', 'bom'])
 
