@@ -381,9 +381,17 @@ morning notification per household. Pieces:
   client), `VAPID_PRIVATE_KEY`, `CRON_SECRET` (Cron sends it as a Bearer token;
   the route rejects anything else), `SUPABASE_SERVICE_ROLE_KEY`. Generate VAPID
   pairs with `npx web-push generate-vapid-keys`.
-- KNOWN v1 limits: digest text is English for all users (localize later by
-  joining `user_settings.language`); single fixed send time; Hobby-plan crons
-  fire once/day within ~the hour, not minute-precise.
+- Language: each recipient gets the digest in their `user_settings.language`.
+  A member with NO row (never opened the language setting — the app follows
+  the phone) gets the household's most-saved language (`familyLang()`), not
+  English. Since 2026-12-22 the phone app saves the language it is showing on
+  first login when there is no row (`mobile/src/hooks/useI18n.tsx`) — also
+  because the column defaults to `'en'`, so a row first created by ANOTHER
+  setting (hidden apps, pet reminders) flipped a Portuguese phone to English
+  on the next launch. Modo Casa does not do this: a tablet's browser language
+  is not the person's.
+- KNOWN v1 limits: single fixed send time; crons fire within ~the hour, not
+  minute-precise.
 
 **Pings (household one-tap pings, aka "Nudges")**: a hub app (`/pings`,
 registered in `apps.ts`). The Pings page (`src/apps/pings/Pings.tsx`) has the
@@ -764,6 +772,16 @@ here too:
   it with no auth. A healthy function answers `401`; a broken import answers
   `500 FUNCTION_INVOCATION_FAILED`. `npx vercel logs <deployment-url> --json`
   gives the exact missing module.
+- **Deploy with `npm run deploy`** (`scripts/deploy.sh`, 2026-12-22), not the
+  bare vercel command. It stops if the folder isn't linked to `oneroof`, if
+  anything Vercel ships (`api src public landing *.html vercel.json package*`…)
+  is uncommitted — `vercel deploy` uploads the WORKING TREE, and uncommitted
+  work reached production twice — if a file in `api/` imports from outside it,
+  or if `api/` doesn't type-check; then builds, deploys and POSTs to every
+  function with no login (5xx / 404 = broken). `-- --check` runs the checks and
+  the function test without deploying; `-- --allow-dirty` ships uncommitted
+  changes on purpose; `-- --force` skips Vercel's build cache. A new file in
+  `api/` is picked up by itself. What the script wraps:
 - Deploys are MANUAL: `npx vercel deploy --prod --yes` (add
   `--scope arthur-munhoz-projects`, or it fails "Not authorized"). The Vercel
   project is **`oneroof`**, not the folder name: in a fresh clone with no

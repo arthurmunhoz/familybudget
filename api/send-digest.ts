@@ -215,6 +215,24 @@ function langOf(v: unknown): Lang {
   return v === 'es' || v === 'pt' ? v : 'en'
 }
 
+/** The language for a member with NO saved one (no user_settings row: they
+ *  never opened the language setting, and the app follows the phone). English
+ *  was wrong for a whole Brazilian family, so use the language most of the
+ *  household saved; nobody saved one -> English. A tie goes to the non-English
+ *  one: 'en' is also the column default, so it is the weaker signal. */
+export function familyLang(members: string[], saved: Map<string, Lang>): Lang {
+  const votes: Record<Lang, number> = { en: 0, es: 0, pt: 0 }
+  for (const m of members) {
+    const l = saved.get(m)
+    if (l) votes[l]++
+  }
+  let best: Lang = 'en'
+  for (const l of ['pt', 'es'] as const) {
+    if (votes[l] > 0 && votes[l] >= votes[best]) best = l
+  }
+  return best
+}
+
 const TYPE_ICON: Record<string, string> = {
   vet: '🩺',
   vaccine: '💉',
@@ -480,7 +498,8 @@ export default async function handler(req: any, res: any) {
   }
   const dates = (datesRes.data ?? []) as CalEvent[]
   const subs = (subsRes.data ?? []) as Subscription[]
-  // Each recipient gets the digest in their own chosen language (default en).
+  // Each recipient gets the digest in their own saved language; someone with
+  // none gets the household's (familyLang).
   const settings = (settingsRes.data ?? []) as { email: string; language: string | null }[]
   const langByEmail = new Map<string, Lang>(settings.map((r) => [r.email, langOf(r.language)]))
 
@@ -587,8 +606,9 @@ export default async function handler(req: any, res: any) {
 
     // Build the digest title/body in a given recipient's language. For someone
     // in several households the title names this one ("🏠 Souza · 2 reminders").
+    const fallback = familyLang(members, langByEmail)
     const build = (email: string) => {
-      const L = I18N[langByEmail.get(email) ?? 'en']
+      const L = I18N[langByEmail.get(email) ?? fallback]
       const petLines = petR.map((r) => `${r.icon} ${r.name} — ${r.title} (${L.petLabel(r.days)})`)
       const dateLines = dateR.map((r) => `${r.icon} ${r.title} (${L.dateLabel(r.days)})`)
       const lines = [...petLines, ...dateLines]

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "deploy": "bash scripts/deploy.sh",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -63,8 +63,21 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       .select('language')
       .eq('email', email)
       .maybeSingle()
-      .then(({ data }) => {
-        if (cancelled || !data?.language) return
+      .then(async ({ data, error }) => {
+        if (cancelled || error) return
+        if (!data) {
+          // No settings row yet: save the language this phone is showing, so
+          // the server writes pushes (the morning digest, game invites) in it
+          // instead of English — and so the row another setting creates later
+          // doesn't start at the column's default 'en' and flip the app.
+          // Never overwrites a row that appeared meanwhile.
+          const mine = ((await AsyncStorage.getItem(CACHE)) as Lang | null) ?? detectLang()
+          await supabase
+            .from('user_settings')
+            .upsert({ email, language: mine }, { onConflict: 'email', ignoreDuplicates: true })
+          return
+        }
+        if (!data.language) return
         AsyncStorage.setItem(CACHE, data.language)
         setLangState(data.language as Lang)
       })
