@@ -55,6 +55,7 @@
     "react-native": "0.88.1",
     "react-native-android-widget": "^0.26.0",
     "react-native-document-scanner-plugin": "^2.0.4",
+    "react-native-fbsdk-next": "^13.4.3",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-purchases": "^10.4.1",
     "react-native-reanimated": "4.7.1",
@@ -85,5 +86,14 @@
     "lint": "expo lint",
     "test": "jest"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "exclude": [
+          "react-native-fbsdk-next"
+        ]
+      }
+    }
+  }
 }

@@ -2369,3 +2369,25 @@ and add a keep rule for anything it names.
   `react-native-windows` peer against the old tree). If `npm install` hits that
   ERESOLVE again after a future bump, regenerating the lock works; don't reach
   for `--legacy-peer-deps`.
+
+## Meta (Facebook) SDK — iOS only, install counting for ads (2026-12-24)
+- Why: Meta Ads "App promotion" campaigns refuse the app for iOS 14.5+ without
+  it ("can't use Aggregated Event Measurement"). Meta app id 1170797675351291,
+  linked to ad account 995973119875396 and App Store id 6786347512.
+- How: `react-native-fbsdk-next` is installed ONLY for its native iOS side. The
+  Info.plist keys in `app.config.js` (`META_*`, `SKAdNetworkItems`) start the SDK
+  through the library's Expo AppDelegate subscriber. **No JS imports the
+  package** — keep it that way: its bridge modules are old-architecture, and
+  nothing here logs custom events (family content must never reach Meta).
+- No IDFA (`FacebookAdvertiserIDCollectionEnabled: false`), no
+  `NSUserTrackingUsageDescription`, no ATT prompt. Adding any of them changes the
+  App Privacy label and `public/privacy.html`.
+- Android does not link it (`package.json` → `expo.autolinking.android.exclude`);
+  linking it means a new Play Data safety declaration and R8 keep rules.
+- The App Privacy label in App Store Connect and `public/privacy.html` describe
+  it; the store text that says "No tracking" was written before it.
+- Checked 2026-12-24: `expo prebuild -p ios --clean` + a simulator build compile
+  with it (FBSDK 18.1.1) and `FacebookAppDelegate` is in `ExpoModulesProvider`.
+  NOT yet checked: that Meta receives the install event from a real build.
+  (`pod install` from a plain shell died with "Unicode Normalization not
+  appropriate for ASCII-8BIT": export `LANG=en_US.UTF-8` first.)

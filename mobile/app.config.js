@@ -66,6 +66,19 @@ const ANDROID_LOCATION_PERMISSIONS = [
 // Keep equal to GOOGLE_IOS_CLIENT_ID in src/lib/googleNative.ts.
 const GOOGLE_IOS_CLIENT_ID = '528369183381-mji8rj24o4lavrksftdgntrmoakubej6.apps.googleusercontent.com'
 
+// Meta (Facebook) SDK — iOS ONLY, and only so Meta Ads can count installs of
+// its "App promotion" campaigns (Ads Manager refuses the app for iOS 14.5+
+// without it: "can't use Aggregated Event Measurement"). The native SDK starts
+// itself from these Info.plist keys (react-native-fbsdk-next's Expo AppDelegate
+// subscriber); NO JS imports it and no custom event is ever logged. It reads no
+// IDFA and there is no tracking prompt (no NSUserTrackingUsageDescription).
+// The client token is not a secret: it ships inside every app binary.
+// Android does not link the library (package.json expo.autolinking.android.exclude).
+const META_APP_ID = '1170797675351291'
+const META_CLIENT_TOKEN = 'f5420a0c39d7c7e5acfa5441e3f2fef8'
+// Meta's SKAdNetwork ids (developers.facebook.com/docs/SKAdNetwork).
+const META_SKAN_IDS = ['v9wttpbfk9.skadnetwork', 'n38lu8286q.skadnetwork']
+
 const ANDROID_KEEP_RULES = `
 # One Roof (app.config.js withAndroidMinify). Classes Android loads BY NAME,
 # which R8 cannot see and renames or drops:
@@ -148,6 +161,16 @@ module.exports = ({ config }) => {
         LSApplicationQueriesSchemes: Array.from(
           new Set([...(infoPlist.LSApplicationQueriesSchemes ?? []), 'comgooglemaps', 'waze']),
         ),
+        FacebookAppID: META_APP_ID,
+        FacebookClientToken: META_CLIENT_TOKEN,
+        FacebookDisplayName: 'One Roof',
+        FacebookAutoInitEnabled: true,
+        FacebookAutoLogAppEventsEnabled: true,
+        FacebookAdvertiserIDCollectionEnabled: false,
+        SKAdNetworkItems: [
+          ...(infoPlist.SKAdNetworkItems ?? []),
+          ...META_SKAN_IDS.map((id) => ({ SKAdNetworkIdentifier: id })),
+        ],
       },
     },
     android: {

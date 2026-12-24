@@ -10,6 +10,16 @@ been made so you don't repeat them.
 conventions, or gotchas, update the relevant section here in the same task —
 this doc is the contract for every agent that follows you.
 
+## General instructions for all of Arthur's personal apps
+
+Before working in this repo, read `../instrucoes-gerais/README.md`
+(`~/Documents/Pessoal/Repositories/instrucoes-gerais/`) and the file it points
+to for the task at hand. It holds the rules shared by every personal app:
+always commit and push to GitHub, every feature on Android and iOS, how to make
+marketing videos, ads and store pages. This file adds what is specific to this
+repo; where they disagree, this file wins here.
+
+
 ## Tech stack
 
 - **Vite + React 19 + TypeScript**, `react-router-dom`, Recharts (charts)
@@ -826,6 +836,7 @@ here too:
   it. Store listing assets (`mobile/store/`) are part of the app and stay.
 - This repo pushes with a repo-local git identity + SSH key (already
   configured via `core.sshCommand`); don't change global git config.
-- Working interactively with Arthur? Present the change (screenshot, copy,
-  rendered image) and get his OK before committing/deploying non-trivial
-  work.
+- **Always commit and push finished work** (Arthur, 2026-12-24; see
+  `../instrucoes-gerais/git-and-github.md`). What still needs his OK first is
+  DEPLOYING, a store release and anything public or paid: present the change
+  (screenshot, copy, rendered image) before those.
