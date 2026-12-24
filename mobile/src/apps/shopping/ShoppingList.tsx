@@ -28,17 +28,18 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type ViewInstance,
 } from 'react-native'
 import { Pressable } from '@/components/Pressable'
 import { RoofExamples } from '@/components/RoofExamples'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronUp, Pencil, Plus, ListChecks, ListPlus, Trash2, X } from 'lucide-react-native'
 import { router } from 'expo-router'
+import { LandingGhost, type GhostRect } from '@/components/LandingGhost'
 import { GradientBox } from '@/components/home/GradientBox'
 import { useScreenCorner } from '@/hooks/useScreenCorner'
 import { useLinkParam } from '@/hooks/useLinkParam'
-import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
-import { SwipeActions } from '@/components/SwipeActions'
+import { SwipeRow, type SwipeRowMethods } from '@/components/SwipeRow'
 import { memberColor } from '@/lib/calendar'
 
 import { DismissKeyboard, Loader, Txt } from '@/components/ui'
@@ -75,10 +76,14 @@ const tempId = () => `tmp-${Date.now()}-${tmpCounter++}`
  *  as a confirmation, short enough to be back to normal before the next item. */
 const CONFIRM_MS = 1000
 
-/** The new row's attention pulse: 3 beats of a tint washing in and out. */
-const PULSE_IN = 220
-const PULSE_OUT = 420
-const PULSE_BEATS = 3
+/** Roughly one row (separator included), to jump near one not rendered yet. */
+const ROW_H = 53
+
+/** Gap kept between a just-added row and the edge of the visible list. */
+const REVEAL_GAP = sp.md
+
+/** The item just added, flying from the add field into its row (LandingGhost). */
+type Landing = { item: ShoppingItem; from: GhostRect; to: GhostRect | null | 'gone'; landed: boolean }
 
 /** How long a deleted row takes to slide out. The row stays in `items` for this
  *  long so it has something to animate; the state removal is on a timer, NOT on
@@ -128,26 +133,17 @@ export default function ShoppingList() {
   // Confirming an add. Both of these exist because the list is ALPHABETICAL
   // within each store, so a new item doesn't appear at the end where you're
   // looking — it slides into the middle, often off screen, and adding felt like
-  // nothing happened. `justAdded` flashes the button green; `pendingScrollId`
-  // is the row to bring into view.
+  // nothing happened. `justAdded` flashes the button green; `landing` flies the
+  // item from the field into its row, the way a new Money entry lands.
   const [justAdded, setJustAdded] = useState(false)
-  // A ref, not state: nothing renders from it, and the effect that consumes it
-  // already re-runs on every `sections` change (which an add always causes).
-  // Holding it in state would only buy an extra render per add.
-  const pendingScrollId = useRef<string | null>(null)
-  // Which row is pulsing, tracked by LABEL rather than id — the id is the catch
-  // here. A new row carries a temp `tmp-…` id that the refetch a few hundred ms
-  // later swaps for the server's uuid, so an id-keyed highlight would drop
-  // halfway through the animation (and only when online, which is a horrible
-  // thing to debug). The label survives that swap untouched.
-  const [pulseLabel, setPulseLabel] = useState<string | null>(null)
-  // The pulse's Animated.Value lives HERE, not in the row, for the same id-swap
-  // reason: rows are keyed by id, so that swap unmounts and remounts the row
-  // mid-pulse. A value owned by the row would restart from nothing each time
-  // (and could be left frozen at full tint when the label finally clears);
-  // owned by the screen, the animation is simply unaffected by the remount.
-  const pulseAnim = useRef(new Animated.Value(0)).current
-  const pulseLoop = useRef<Animated.CompositeAnimation | null>(null)
+  const [landing, setLanding] = useState<Landing | null>(null)
+  const hostRef = useRef<ViewInstance>(null)
+  const hostOrigin = useRef({ x: 0, y: 0 })
+  const capsuleRef = useRef<ViewInstance>(null)
+  const listBoxRef = useRef<ViewInstance>(null)
+  const landingRowRef = useRef<ViewInstance>(null)
+  const scrollY = useRef(0)
+  const listHeadH = useRef(0)
   // Rows mid-delete: kept in `items` so they have something to animate out.
   const [exitingIds, setExitingIds] = useState<Set<string>>(() => new Set())
   const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
@@ -167,32 +163,8 @@ export default function ShoppingList() {
     () => () => {
       for (const id of timers.current) clearTimeout(id)
       timers.current.clear()
-      pulseLoop.current?.stop()
     },
     [],
-  )
-
-  /** Pulse the row for `text` and clear the highlight when the beats are done.
-   *  Ending on the animation's own callback rather than a timer is what keeps
-   *  the tint from being yanked off screen mid-fade. */
-  const pulseRow = useCallback(
-    (text: string) => {
-      pulseLoop.current?.stop()
-      pulseAnim.setValue(0)
-      const loop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1, duration: PULSE_IN, useNativeDriver: true }),
-          Animated.timing(pulseAnim, { toValue: 0, duration: PULSE_OUT, useNativeDriver: true }),
-        ]),
-        { iterations: PULSE_BEATS },
-      )
-      pulseLoop.current = loop
-      setPulseLabel(text)
-      // Also runs when a second add stops this one early — the guard keeps that
-      // from clearing the NEW label the caller has already set.
-      loop.start(() => setPulseLabel((cur) => (cur === text ? null : cur)))
-    },
-    [pulseAnim],
   )
 
   // Every update writes through to the in-memory cache AND the durable store, so
@@ -396,11 +368,19 @@ export default function ShoppingList() {
       .filter(Boolean)
     if (!parts.length || !profile) return
     setLabel('')
-    // "milk, eggs, bread" → three items; the last one is the one we scroll to.
-    parts.forEach((p) => addOne(p, profile.email))
+    // "milk, eggs, bread" → three items; the last one is the one that lands.
+    const added = parts.map((p) => addOne(p, profile.email))
+    const item = added[added.length - 1]
+    setJustAdded(true)
+    later(() => setJustAdded(false), CONFIRM_MS)
+    capsuleRef.current?.measureInWindow((x, y, width, height) => {
+      const o = hostOrigin.current
+      setLanding({ item, from: { x: x - o.x, y: y - o.y, width, height }, to: null, landed: false })
+    })
+    scheduleLoad()
   }
 
-  function addOne(trimmed: string, me: string) {
+  function addOne(trimmed: string, me: string): ShoppingItem {
     const id = tempId()
     const optimistic: ShoppingItem = {
       id,
@@ -414,15 +394,7 @@ export default function ShoppingList() {
     setItems((list) => [...list, optimistic])
     void enqueueOp({ k: 'item.add', tempId: id, label: trimmed, store_id: activeStoreId, added_by: me })
     track('shopping.added', { item: trimmed })
-    // Confirm it landed three ways: flash the button, scroll the row into view
-    // (the effect below, once `sections` has been rebuilt with it), and pulse
-    // the row itself — it sorts alphabetically into the middle of the list, so
-    // arriving there without a marker still leaves you hunting for it.
-    pendingScrollId.current = id
-    setJustAdded(true)
-    later(() => setJustAdded(false), CONFIRM_MS)
-    pulseRow(trimmed)
-    scheduleLoad()
+    return optimistic
   }
 
   function toggle(item: ShoppingItem) {
@@ -655,27 +627,80 @@ export default function ShoppingList() {
   const inScopeCart = items.filter((i) => i.checked && (activeStoreId === null || i.store_id === activeStoreId)).length
   const storeOpenCount = (id: string) => items.filter((i) => !i.checked && i.store_id === id).length
 
-  // Bring a just-added row into view. Runs off `sections` rather than straight
-  // from add(), because at add() time the list hasn't been rebuilt yet and the
-  // row has no position to scroll to.
+  // The row the ghost is flying to. Its temp `tmp-…` id is swapped for the
+  // server's uuid by the refetch a moment later, often mid-flight, so once the
+  // temp id is gone the newest open row with the same label and list is it.
+  const landingRowId = useMemo(() => {
+    if (!landing) return null
+    const { id, label: name, store_id } = landing.item
+    if (items.some((i) => i.id === id)) return id
+    return (
+      items
+        .filter((i) => !i.checked && i.label === name && i.store_id === store_id)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.id ?? null
+    )
+  }, [landing, items])
+
+  // Once the new row is laid out: scroll just enough to show it whole ABOVE the
+  // add bar (and so above the keyboard) and send the ghost to where it will be.
+  // It has to be MEASURED: scrollToLocation runs before a new last row has been
+  // laid out, falls back to a guess, and stopped rows short of it — the item
+  // stayed hidden behind the keyboard (2026-12-24).
+  const landingId = landing && landing.to === null ? landing.item.id : null
+  const sectionsRef = useRef(sections)
+  const landingRowIdRef = useRef(landingRowId)
   useEffect(() => {
-    const id = pendingScrollId.current
-    if (!id) return
-    const sectionIndex = sections.findIndex((s) => s.data.some((i) => i.id === id))
-    // Not in the list yet — leave the ref set so the next rebuild tries again.
-    if (sectionIndex < 0) return
-    const pos = sections[sectionIndex].data.findIndex((i) => i.id === id)
-    pendingScrollId.current = null
-    listRef.current?.scrollToLocation({
-      sectionIndex,
-      // +1, NOT the item's own index: scrollToLocation flattens sections into
-      // one cell list in which each section's header is itemIndex 0, so passing
-      // the raw index lands one row short (and 0 scrolls to the header).
-      itemIndex: pos + 1,
-      viewPosition: 0.5,
-      animated: true,
-    })
-  }, [sections])
+    sectionsRef.current = sections
+    landingRowIdRef.current = landingRowId
+  }, [sections, landingRowId])
+  useEffect(() => {
+    if (!landingId) return
+    let done = false
+    let retry: ReturnType<typeof setTimeout>
+    const land = (to: GhostRect | 'gone') => {
+      done = true
+      setLanding((l) => (l && l.item.id === landingId && l.to === null ? { ...l, to } : l))
+    }
+    const scrollTo = (y: number, animated: boolean) =>
+      listRef.current?.getScrollResponder()?.scrollTo({ y: Math.max(0, y), animated })
+
+    const attempt = (n: number) => {
+      if (done) return
+      if (n > 20) return land('gone')
+      retry = setTimeout(() => attempt(n + 1), 60)
+      const row = landingRowRef.current
+      const box = listBoxRef.current
+      if (!box) return
+      if (!row) {
+        // Too far down a long list to be rendered yet: jump near it, then look again.
+        let before = 0
+        for (const s of sectionsRef.current) {
+          const at = s.data.findIndex((i) => i.id === landingRowIdRef.current)
+          if (at >= 0) return void (n % 4 === 3 && scrollTo(listHeadH.current + (before + at) * ROW_H, false))
+          before += s.data.length + 1
+        }
+        return
+      }
+      row.measureInWindow((rx, ry, rw, rh) => {
+        box.measureInWindow((_bx, by, _bw, bh) => {
+          if (done || !rw || !rh || !bh) return
+          clearTimeout(retry)
+          const below = ry + rh + REVEAL_GAP - (by + bh)
+          const above = ry - REVEAL_GAP - by
+          const delta = below > 0 ? below : above < 0 ? Math.max(above, -scrollY.current) : 0
+          if (delta) scrollTo(scrollY.current + delta, true)
+          const o = hostOrigin.current
+          land({ x: rx - o.x, y: ry - delta - o.y, width: rw, height: rh })
+        })
+      })
+    }
+    const frame = requestAnimationFrame(() => attempt(0))
+    return () => {
+      done = true
+      cancelAnimationFrame(frame)
+      clearTimeout(retry)
+    }
+  }, [landingId])
 
   const showHeaders = stores.length > 0
   const activeStore = stores.find((s) => s.id === activeStoreId)
@@ -720,10 +745,8 @@ export default function ShoppingList() {
           first={first}
           last={last}
           dim={item.checked}
-          // Only an OPEN row pulses: a duplicate label sitting in the cart
-          // would otherwise light up alongside the one just added.
-          pulseColor={pulseLabel === item.label && !item.checked ? c.accentSoft : null}
-          pulseOpacity={pulseAnim}
+          rowRef={item.id === landingRowId ? landingRowRef : undefined}
+          hidden={item.id === landingRowId && !landing?.landed}
           exiting={exitingIds.has(item.id)}
         >
           <Pressable
@@ -734,29 +757,7 @@ export default function ShoppingList() {
             accessibilityActions={[{ name: 'delete', label: t('common.removeName', { name: item.label }) }]}
             onAccessibilityAction={(e) => e.nativeEvent.actionName === 'delete' && remove(item)}
           >
-            {item.checked ? (
-              <View style={[styles.checkOn, { backgroundColor: c.income }]}>
-                <Check size={15} strokeWidth={3} color="#ffffff" />
-              </View>
-            ) : (
-              <View style={[styles.checkOff, { borderColor: c.textFaint }]} />
-            )}
-            <Txt
-              numberOfLines={2}
-              style={[styles.itemLabel, { color: item.checked ? c.textMuted : c.text }, item.checked && styles.struck]}
-            >
-              {item.label}
-            </Txt>
-            {adder ? (
-              <View
-                accessibilityLabel={t('shopping.addedBy', { name: adder.display_name })}
-                style={[styles.adder, { backgroundColor: memberColor(adder.email, memberEmails) + '2A' }]}
-              >
-                <Txt style={{ fontSize: 11.5, fontFamily: fonts.semibold, color: memberColor(adder.email, memberEmails) }}>
-                  {adder.display_name.charAt(0).toUpperCase()}
-                </Txt>
-              </View>
-            ) : null}
+            <ItemRowBody item={item} adder={adder} memberEmails={memberEmails} />
           </Pressable>
         </ItemRowShell>
       </SwipeToDelete>
@@ -808,7 +809,12 @@ export default function ShoppingList() {
   // what's already in the cart, and the stores as tiles — the filter for when
   // you're in the shop, and where new items go.
   const listHeader = (
-    <View style={{ paddingBottom: sp.sm }}>
+    <View
+      style={{ paddingBottom: sp.sm }}
+      onLayout={(e) => {
+        listHeadH.current = e.nativeEvent.layout.height
+      }}
+    >
       <Txt style={styles.bigTitle}>{t('shopping.title')}</Txt>
       {items.length > 0 ? (
         <Txt style={[styles.bigTitle, { color: c.textFaint }]} numberOfLines={2}>
@@ -921,20 +927,17 @@ export default function ShoppingList() {
             </View>
           </View>
         ) : (
+          // Wrapped only so the landing can measure the visible list window.
+          <View ref={listBoxRef} collapsable={false} style={{ flex: 1 }}>
           <SectionList
             ref={listRef}
             sections={sections}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
-            // REQUIRED by the scroll-to-added-item above: without getItemLayout,
-            // scrollToIndex throws an invariant for any row past the last one
-            // measured, and this handler is what turns that into a graceful
-            // approximate scroll instead of a red screen.
-            onScrollToIndexFailed={(info) => {
-              listRef.current
-                ?.getScrollResponder()
-                ?.scrollTo({ y: info.averageItemLength * info.index, animated: true })
+            onScroll={(e) => {
+              scrollY.current = e.nativeEvent.contentOffset.y
             }}
+            scrollEventThrottle={16}
             renderSectionHeader={renderSectionHeader}
             ListHeaderComponent={listHeader}
             ListEmptyComponent={
@@ -967,6 +970,7 @@ export default function ShoppingList() {
             // dismiss either — `blurOnSubmit={false}` below, so you can rattle
             // off several items in a row.
           />
+          </View>
         )}
 
       </DismissKeyboard>
@@ -994,6 +998,7 @@ export default function ShoppingList() {
           {/* A floating capsule, like the Home's ask bar: the field and a round
               add button that flashes green with a check when an item lands. */}
           <View
+            ref={capsuleRef}
             style={[
               styles.capsule,
               // Opaque on Android: an elevation shadow is drawn UNDER the view,
@@ -1042,6 +1047,45 @@ export default function ShoppingList() {
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      {/* The landing ghost's stage: covers the screen, never takes a touch. */}
+      <View
+        ref={hostRef}
+        pointerEvents="none"
+        style={StyleSheet.absoluteFill}
+        onLayout={() =>
+          hostRef.current?.measureInWindow((x, y) => {
+            hostOrigin.current = { x, y }
+          })
+        }
+      >
+        {landing ? (
+          <LandingGhost
+            key={landing.item.id}
+            from={landing.from}
+            to={landing.to}
+            fromColor={c.sheet}
+            toColor={c.sheet}
+            borderColor={c.border}
+            fromRadius={22}
+            toRadius={18}
+            glow={SHOP_TILE}
+            head={
+              <View style={[styles.ghostHead, { width: landing.from.width }]}>
+                <Txt numberOfLines={1} style={{ fontSize: 16, fontFamily: fonts.body }}>
+                  {landing.item.label}
+                </Txt>
+              </View>
+            }
+            onLanded={() => setLanding((l) => (l ? { ...l, landed: true } : l))}
+            onDone={() => setLanding(null)}
+          >
+            <View style={[styles.row, { flex: 1 }]}>
+              <ItemRowBody item={landing.item} memberEmails={memberEmails} />
+            </View>
+          </LandingGhost>
+        ) : null}
+      </View>
 
       {/* Store picker sheet */}
       <Modal visible={picking} transparent animationType="slide" onRequestClose={closeStoreLevel}>
@@ -1360,44 +1404,73 @@ function StoreTile({
  *  to rebuild and the row slides out, so no confirm). Module scope. */
 function SwipeToDelete({ label, onDelete, children }: { label: string; onDelete: () => void; children: React.ReactNode }) {
   const { c } = useTheme()
-  const ref = useRef<SwipeableMethods>(null)
+  const ref = useRef<SwipeRowMethods>(null)
   return (
-    <ReanimatedSwipeable
+    <SwipeRow
       ref={ref}
-      friction={2}
-      rightThreshold={40}
-      overshootRight={false}
-      renderRightActions={(progress) => (
-        <SwipeActions progress={progress}>
-          <Pressable
-            onPress={() => {
-              ref.current?.close()
-              onDelete()
-            }}
-            accessibilityLabel={label}
-            style={[styles.swipeDelete, { backgroundColor: c.expense }]}
-          >
-            <Trash2 size={20} color="#fff" />
-          </Pressable>
-        </SwipeActions>
-      )}
+      action={
+        <Pressable
+          onPress={() => {
+            ref.current?.close()
+            onDelete()
+          }}
+          accessibilityLabel={label}
+          style={[styles.swipeDelete, { backgroundColor: c.expense }]}
+        >
+          <Trash2 size={20} color="#fff" />
+        </Pressable>
+      }
     >
       {children}
-    </ReanimatedSwipeable>
+    </SwipeRow>
   )
 }
 
-/** The item row's outer box and its two animations: the add pulse (a tint
- *  washing in and out behind the content) and the delete exit (slides right and
- *  fades, the direction the ✕ implies).
- *
- *  The pulse is deliberately NOT the shared `Pulse` from locationUi: that one
- *  fades its child's opacity to 0.3, which on a list row reads as the row being
- *  disabled or removed — the opposite of "look here". The tint leaves the
- *  content at full strength and animates a colour behind it. It's absolutely
- *  positioned so it can't affect layout, drawn before the content so it sits
- *  behind it, and animates opacity only so it can run on the native driver
- *  (backgroundColor can't).
+/** The row's content — shared by the list row and the landing ghost, so the
+ *  ghost lands looking exactly like what it reveals. Module scope. */
+function ItemRowBody({
+  item,
+  adder,
+  memberEmails,
+}: {
+  item: ShoppingItem
+  adder?: { email: string; display_name: string }
+  memberEmails: string[]
+}) {
+  const { c } = useTheme()
+  const { t } = useI18n()
+  return (
+    <>
+      {item.checked ? (
+        <View style={[styles.checkOn, { backgroundColor: c.income }]}>
+          <Check size={15} strokeWidth={3} color="#ffffff" />
+        </View>
+      ) : (
+        <View style={[styles.checkOff, { borderColor: c.textFaint }]} />
+      )}
+      <Txt
+        numberOfLines={2}
+        style={[styles.itemLabel, { color: item.checked ? c.textMuted : c.text }, item.checked && styles.struck]}
+      >
+        {item.label}
+      </Txt>
+      {adder ? (
+        <View
+          accessibilityLabel={t('shopping.addedBy', { name: adder.display_name })}
+          style={[styles.adder, { backgroundColor: memberColor(adder.email, memberEmails) + '2A' }]}
+        >
+          <Txt style={{ fontSize: 11.5, fontFamily: fonts.semibold, color: memberColor(adder.email, memberEmails) }}>
+            {adder.display_name.charAt(0).toUpperCase()}
+          </Txt>
+        </View>
+      ) : null}
+    </>
+  )
+}
+
+/** The item row's outer box and its delete exit (slides right and fades, the
+ *  direction the ✕ implies). `hidden` keeps the row invisible while the landing
+ *  ghost is on its way to it.
  *
  *  Module scope, never inside ShoppingList's body: a component defined in a
  *  render body gets a new identity every render, so React would remount it and
@@ -1407,8 +1480,8 @@ function ItemRowShell({
   first,
   last,
   dim,
-  pulseColor,
-  pulseOpacity,
+  rowRef,
+  hidden,
   exiting,
   children,
 }: {
@@ -1416,8 +1489,8 @@ function ItemRowShell({
   first: boolean
   last: boolean
   dim: boolean
-  pulseColor: string | null
-  pulseOpacity: Animated.Value
+  rowRef?: React.Ref<ViewInstance>
+  hidden: boolean
   exiting: boolean
   children: React.ReactNode
 }) {
@@ -1434,9 +1507,10 @@ function ItemRowShell({
 
   // Checked rows are already dimmed, so the exit fades from THAT down to 0
   // rather than snapping back to full opacity to start.
-  const base = dim ? 0.6 : 1
+  const base = hidden ? 0 : dim ? 0.6 : 1
   return (
     <Animated.View
+      ref={rowRef}
       style={[
         styles.row,
         {
@@ -1452,15 +1526,6 @@ function ItemRowShell({
         },
       ]}
     >
-      {pulseColor ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: pulseColor, borderRadius: radius.md, opacity: pulseOpacity },
-          ]}
-        />
-      ) : null}
       {children}
     </Animated.View>
   )
@@ -1561,6 +1626,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
+  // The typed text exactly where the field had it: padding + the 20pt plus + gap.
+  ghostHead: { paddingLeft: 46, paddingRight: 58 },
   capsuleInput: { flex: 1, fontSize: 16, fontFamily: fonts.body, paddingVertical: 0 },
   capsuleBtn: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   progressFill: { height: '100%', borderRadius: 2, backgroundColor: SHOP_AMBER },

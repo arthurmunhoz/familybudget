@@ -398,10 +398,14 @@ Architecture, systems, remaining setup, and the improvement backlog are in
   fallback needs the same. Shared values are written with `.set()` (compiler
   lint). Simulator-verified 2026-11-11 (iPhone 17 Pro, both paths); Android
   not checked (a Modal there is its own window — the start rect may sit a
-  status bar off). Shopping was NOT
-  given this: its add capsule stays open, adds can be several items at once,
-  rows swap a `tmp-` id for the server's (remount mid-flight) and the
-  SectionList virtualises — it keeps its scroll-to + pulse confirmation.
+  status bar off). **Lists has it too since
+  2026-12-24** (`ShoppingList`, replacing the scroll-to + pulse): the ghost
+  leaves the add field and lands on the new row, which is scrolled just enough
+  to sit whole ABOVE the add bar / keyboard. The row is MEASURED, never reached
+  with `scrollToLocation` (it runs before a new last row is laid out, guesses
+  from the average height without the list header, and stopped short: the new
+  item stayed behind the keyboard). `landingRowId` follows the `tmp-` → uuid
+  swap mid-flight; "milk, eggs" lands only the last item.
 - **A scanned receipt ticks off the family's lists (2026-11-14).** `scanReceipt`
   (MonthDetail) also sends `listItems: {id, name, list}[]` — the household's
   OPEN `shopping_items` (`fetchOpenList` in lib/assistant, RLS-scoped) shaped by
@@ -2346,13 +2350,16 @@ and add a keep rule for anything it names.
   component function, and `.measure`/`.scrollTo`/`.focus` stop type-checking).
   Also: `ViewToken` → `ListViewToken`; `ListEmptyComponent` takes `undefined`,
   not `null`; `AppState.currentState` and the color scheme can be null.
-- **Swipe rows: `ReanimatedSwipeable`** from
-  `react-native-gesture-handler/ReanimatedSwipeable` (Gesture Handler 3 removed
-  `Swipeable`), ref type `SwipeableMethods`. Same props as before. ALWAYS wrap
-  what `renderRightActions` returns in `<SwipeActions progress={progress}>`
-  (`@/components/SwipeActions`): ReanimatedSwipeable keeps the panel mounted
-  behind the row, and our glass rows are translucent, so an unwrapped red
-  Delete shows through every row at rest.
+- **Swipe rows: `@/components/SwipeRow`** (`action`, ref `SwipeRowMethods`),
+  never `ReanimatedSwipeable`: that one activates on 10pt of sideways drift with
+  no vertical limit, so a thumb scrolling in an arc half-opened Delete and could
+  cancel the list's scroll on Android (2026-12-24). SwipeRow gives up once the
+  finger moves vertically first, and its panel rides at the row's edge instead of
+  behind our translucent rows.
+- **The shopping outbox (`lib/offline.ts`) is changed ONLY through
+  `updateQueue()`**, one change at a time. A bare AsyncStorage read-then-write
+  lost ops: "milk, eggs" saved only the eggs, and an item added while another was
+  being sent was erased (fixed 2026-12-24; `__tests__/offlineQueue.test.ts`).
 - **`File.write()` is async** (expo-file-system 58) — `await` it before sharing,
   playing or reading the file; `writeSync()` is the old behaviour.
 - **Tests:** jest 30 + jest-expo 58. `react-test-renderer` is a direct

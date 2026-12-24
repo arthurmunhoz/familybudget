@@ -16,8 +16,7 @@ import { type ReactNode, useRef } from 'react'
 import { Modal, ScrollView, StyleSheet, View } from 'react-native'
 import { Pressable } from '@/components/Pressable'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
-import { SwipeActions } from '@/components/SwipeActions'
+import { SwipeRow, type SwipeRowMethods } from '@/components/SwipeRow'
 import Svg, { Circle } from 'react-native-svg'
 import { Check, ChevronLeft, ChevronRight, PawPrint, Pencil, Trash2, X, type LucideIcon } from 'lucide-react-native'
 
@@ -444,29 +443,24 @@ function HistoryRow({
 }) {
   const { c } = useTheme()
   const { t } = useI18n()
-  const ref = useRef<SwipeableMethods>(null)
+  const ref = useRef<SwipeRowMethods>(null)
   const { profiles } = useAuth()
   const by = profiles.find((p) => p.email === e.added_by)?.display_name?.split(' ')[0] ?? null
   return (
-    <ReanimatedSwipeable
+    <SwipeRow
       ref={ref}
-      friction={2}
-      rightThreshold={40}
-      overshootRight={false}
-      renderRightActions={(progress) => (
-        <SwipeActions progress={progress}>
-          <Pressable
-            onPress={() => {
-              ref.current?.close()
-              onDelete()
-            }}
-            accessibilityLabel={t('common.delete')}
-            style={[s.swipeDelete, { backgroundColor: c.expense }]}
-          >
-            <Trash2 size={19} color="#fff" />
-          </Pressable>
-        </SwipeActions>
-      )}
+      action={
+        <Pressable
+          onPress={() => {
+            ref.current?.close()
+            onDelete()
+          }}
+          accessibilityLabel={t('common.delete')}
+          style={[s.swipeDelete, { backgroundColor: c.expense }]}
+        >
+          <Trash2 size={19} color="#fff" />
+        </Pressable>
+      }
     >
       <Pressable
         onPress={onOpen}
@@ -521,7 +515,7 @@ function HistoryRow({
           <Txt style={{ fontSize: 13, fontFamily: fonts.semibold }}>{t('pets.evEdit')}</Txt>
         </Pressable>
       </Pressable>
-    </ReanimatedSwipeable>
+    </SwipeRow>
   )
 }
 

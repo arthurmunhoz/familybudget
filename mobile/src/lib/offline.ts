@@ -41,15 +41,28 @@ export type ShoppingOp =
   | { k: 'store.update'; id: string; name: string; color: string | null }
   | { k: 'store.remove'; id: string }
 
+/** Every read-then-write of the queue goes through here, one at a time.
+ *  AsyncStorage is async, so two overlapping ones read the same queue and the
+ *  second write erases the first: "milk, eggs" only ever saved the eggs. */
+let queueTurn: Promise<unknown> = Promise.resolve()
+function updateQueue(change: (q: ShoppingOp[]) => ShoppingOp[]): Promise<ShoppingOp[]> {
+  const turn = queueTurn.then(async () => {
+    const before = (await loadLocal<ShoppingOp[]>(OUTBOX_KEY)) ?? []
+    const after = change(before)
+    if (after !== before) await saveLocal(OUTBOX_KEY, after)
+    return after
+  })
+  queueTurn = turn.catch(() => {})
+  return turn
+}
+const readQueue = () => updateQueue((q) => q)
+
 export async function enqueueOp(op: ShoppingOp): Promise<void> {
-  const q = (await loadLocal<ShoppingOp[]>(OUTBOX_KEY)) ?? []
-  q.push(op)
-  await saveLocal(OUTBOX_KEY, q)
+  await updateQueue((q) => [...q, op])
 }
 
 export async function hasPendingOps(): Promise<boolean> {
-  const q = await loadLocal<ShoppingOp[]>(OUTBOX_KEY)
-  return !!q && q.length > 0
+  return (await readQueue()).length > 0
 }
 
 /** Offline-created rows carry a `tmp-…` client id until they're inserted. */
@@ -75,10 +88,9 @@ let flushing = false
  *  rest, so it's safe to call again (after the next mutation or on reconnect). */
 export async function flushShoppingOutbox(): Promise<void> {
   if (flushing) return
-  let q = (await loadLocal<ShoppingOp[]>(OUTBOX_KEY)) ?? []
-  if (!q.length) return
   flushing = true
   try {
+    let q = await readQueue()
     while (q.length) {
       const op = q[0]
       let mapped: { tempId: string; realId: string } | null = null
@@ -135,9 +147,13 @@ export async function flushShoppingOutbox(): Promise<void> {
       } catch {
         return // still offline / failed — keep this op and the rest for next time
       }
-      q = q.slice(1)
-      if (mapped) q = q.map((o) => remapTemp(o, mapped!.tempId, mapped!.realId))
-      await saveLocal(OUTBOX_KEY, q)
+      // Drop the op just sent from the queue as it is NOW, not from the copy read
+      // before the request: anything added meanwhile is behind it and must stay.
+      const done = mapped
+      q = await updateQueue((now) => {
+        const rest = now.slice(1)
+        return done ? rest.map((o) => remapTemp(o, done.tempId, done.realId)) : rest
+      })
     }
   } finally {
     flushing = false
