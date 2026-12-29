@@ -2388,6 +2388,15 @@ and add a keep rule for anything it names.
   it; the store text that says "No tracking" was written before it.
 - Checked 2026-12-24: `expo prebuild -p ios --clean` + a simulator build compile
   with it (FBSDK 18.1.1) and `FacebookAppDelegate` is in `ExpoModulesProvider`.
-  NOT yet checked: that Meta receives the install event from a real build.
+- Checked 2026-12-29 (1.6.9 Release build in the simulator): the SDK starts,
+  fetches its settings, and purchase logging is off on the app side too
+  (`implicitPurchaseLoggingEnabled: False`). But Meta REFUSED the events: "API
+  access blocked" (code 200, subcode 5258005), because the developer account was
+  waiting for "Account confirmation needed" on developers.facebook.com. Don't
+  ship before that is cleared; recheck with a fresh install and
+  `simctl spawn <id> log show --predicate 'eventMessage CONTAINS "FBSDKLog"'`.
+- FBSDK's own privacy manifest declares Device ID (linked, used for TRACKING),
+  crash data and other data, with `NSPrivacyTracking: true`. We ask for no ATT
+  permission, so the App Privacy answers need care (Guideline 5.1.2).
   (`pod install` from a plain shell died with "Unicode Normalization not
   appropriate for ASCII-8BIT": export `LANG=en_US.UTF-8` first.)
