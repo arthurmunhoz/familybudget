@@ -17,6 +17,10 @@ Character limits are Apple's; I've kept everything within them. Tweak to taste.
     Messaging and Chat = Yes, Dating = No, everything else None/No. Brazil shows
     **A16** (was A12): Apple applies it there to any app with shared location. A lower
     rating needs an official one from the Ministry of Justice (MJSP).
+    Checked 2026-12-30: the official guide (2025, item D.6.2) exempts location only
+    when it is "strictly mediated and visible only to the legal guardian". Whereabouts
+    shows every member to every member, so a request would most likely stay at 16
+    (free, classind.mj.gov.br, 30-120 days). Android has no Whereabouts.
 - **Support URL**: `https://one-roof-app.vercel.app/support.html`
 - **Marketing URL**: `https://one-roof-app.vercel.app`
 - **Privacy Policy URL**: `https://one-roof-app.vercel.app/privacy.html`
