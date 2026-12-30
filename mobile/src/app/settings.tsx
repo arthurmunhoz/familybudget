@@ -44,6 +44,7 @@ import {
   MapPin,
   ReceiptText,
   Sparkles,
+  Star,
   Users,
   Wallet,
   type LucideIcon,
@@ -58,6 +59,7 @@ import { useAppPrefs } from '@/hooks/useAppPrefs'
 import { APPS } from '@/lib/apps'
 import { useAuth } from '@/lib/auth'
 import { usePlus } from '@/lib/plus'
+import { openStoreReview } from '@/lib/review'
 import { useI18n } from '@/hooks/useI18n'
 import { LANGUAGES, platformKey, type TKey } from '@/lib/i18n'
 import { getPushEnabled, registerForPush } from '@/lib/notifications'
@@ -842,6 +844,11 @@ export default function Settings() {
               icon={<IconTile colors={['#4FA3E0', '#2F6FC4']} size={32}><Download size={16} color="#fff" /></IconTile>}
               label={t('export.row')}
               onPress={() => setExporting(true)}
+            />
+            <AccountRow
+              icon={<IconTile colors={['#F5B546', '#DE8A1E']} size={32}><Star size={16} color="#fff" /></IconTile>}
+              label={t('settings.rate')}
+              onPress={() => void openStoreReview()}
             />
             <AccountRow
               icon={<IconTile colors={['#6E7BF2', '#4B57C9']} size={32}><LogOut size={16} color="#fff" /></IconTile>}

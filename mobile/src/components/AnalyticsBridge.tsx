@@ -6,11 +6,13 @@ import { usePathname } from 'expo-router'
 
 import { initAnalytics, resetAnalytics, trackScreen } from '@/lib/analytics'
 import { useAuth } from '@/lib/auth'
+import { useCountDaysOfUse } from '@/hooks/useReviewMoment'
 
 export function AnalyticsBridge() {
   const { profile } = useAuth()
   const pathname = usePathname()
   const email = profile?.email ?? null
+  useCountDaysOfUse(!!email)
 
   useEffect(() => {
     if (email) initAnalytics(email)

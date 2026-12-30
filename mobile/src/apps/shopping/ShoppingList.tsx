@@ -39,6 +39,8 @@ import { LandingGhost, type GhostRect } from '@/components/LandingGhost'
 import { GradientBox } from '@/components/home/GradientBox'
 import { useScreenCorner } from '@/hooks/useScreenCorner'
 import { useLinkParam } from '@/hooks/useLinkParam'
+import { useReviewMoment } from '@/hooks/useReviewMoment'
+import { isFinishedTrip } from '@/lib/reviewPlan'
 import { SwipeRow, type SwipeRowMethods } from '@/components/SwipeRow'
 import { memberColor } from '@/lib/calendar'
 
@@ -343,6 +345,8 @@ export default function ShoppingList() {
     setActiveStoreId(id)
   }
 
+  const reviewMoment = useReviewMoment()
+
   // A Lists widget opens ITS list (oneroof:///shopping?store=<id>).
   const [linkStore, clearLinkStore] = useLinkParam('store', 'shopping')
   useEffect(() => {
@@ -438,11 +442,13 @@ export default function ShoppingList() {
   function clearChecked() {
     const checkedIds = items.filter((i) => i.checked).map((i) => i.id)
     if (!checkedIds.length) return
+    const leftHere = items.filter((i) => !i.checked && (!activeStoreId || i.store_id === activeStoreId)).length
     checkedIds.forEach((id) => pendingRemovals.current.add(id))
     setItems((list) => list.filter((i) => !i.checked))
     void enqueueOp({ k: 'item.clearChecked' })
     track('shopping.cleared', { count: checkedIds.length })
     scheduleLoad()
+    if (isFinishedTrip(checkedIds.length, leftHere)) reviewMoment()
   }
 
   /** Build an offline-friendly store row with a temp id. */

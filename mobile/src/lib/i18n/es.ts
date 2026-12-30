@@ -1072,6 +1072,7 @@ export const es: Record<keyof typeof en, string> = {
   'settings.restoreFailedTitle': 'Error al restaurar',
   'settings.restoreFailedBody': 'Inténtalo de nuevo.',
   'settings.account': 'Cuenta',
+  'settings.rate': 'Valorar One Roof',
   'settings.signOut': 'Cerrar sesión',
   'settings.deleteAccount': 'Eliminar cuenta',
   'settings.deleteConfirmBody':

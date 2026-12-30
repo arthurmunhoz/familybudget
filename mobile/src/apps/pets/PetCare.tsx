@@ -21,6 +21,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Bone, PawPrint, Pill, Plus, Scale, Stethoscope, Syringe, type LucideIcon } from 'lucide-react-native'
 import { useScreenCorner } from '@/hooks/useScreenCorner'
 import { useLinkParam } from '@/hooks/useLinkParam'
+import { useReviewMoment } from '@/hooks/useReviewMoment'
 
 import { AppHeader, Btn, Loader, Txt } from '@/components/ui'
 import { RoofExamples } from '@/components/RoofExamples'
@@ -195,6 +196,7 @@ export default function PetCare() {
   const [draft, setDraft] = useState<EventDraft>(emptyDraft)
   // Optimistic overlay for checklist taps, cleared when fresh data lands.
   const [overlay, setOverlay] = useState<Record<string, boolean>>({})
+  const reviewMoment = useReviewMoment()
   // Routines whose Done was just tapped: the button shows done at once instead
   // of waiting on the insert AND the refetch (which read as a frozen app).
   // Cleared with the overlay when fresh data lands, or on failure.
@@ -469,6 +471,11 @@ export default function PetCare() {
         return
       }
       track('petcare.task_done', { title: task.title, pet: petById[task.pet_id]?.name })
+      // That was the last thing on this pet's list for today.
+      const othersDone = dailyChecklist(tasks, done, task.pet_id, today).every(
+        (r) => r.task.id === task.id || (overlay[r.task.id] ?? !!r.done),
+      )
+      if (selectedDay === today && othersDone) reviewMoment()
     } else if (current) {
       const { error } = await supabase.from('pet_task_done').delete().eq('id', current.id)
       if (error) {

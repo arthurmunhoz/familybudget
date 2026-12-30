@@ -1081,6 +1081,7 @@ export const en = {
   'settings.restoreFailedTitle': 'Restore failed',
   'settings.restoreFailedBody': 'Please try again.',
   'settings.account': 'Account',
+  'settings.rate': 'Rate One Roof',
   'settings.signOut': 'Sign out',
   'settings.deleteAccount': 'Delete account',
   'settings.deleteConfirmBody':

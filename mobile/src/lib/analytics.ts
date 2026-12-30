@@ -45,6 +45,8 @@ export type EventName =
   | 'nudge.sent'
   // Roof: one per request (intent / via / where / ok — never what was said)
   | 'roof.asked'
+  // The star sheet was requested (the store never says if it was shown).
+  | 'review.requested'
   // Diagnostics, NOT domain actions — deliberately left out of SEMANTIC_EVENTS
   // so they never appear in the family activity feed. These exist because the
   // push fan-out failed silently for two months (see lib/pushFanout.ts); this

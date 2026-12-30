@@ -2384,3 +2384,19 @@ and add a keep rule for anything it names.
   test has to send people to the website. The code is in git (774b4e0).
 - `pod install` from a plain shell can die with "Unicode Normalization not
   appropriate for ASCII-8BIT": export `LANG=en_US.UTF-8` first.
+
+## Asking for a store rating (2026-12-30)
+- `expo-store-review` shows the system's star sheet on both platforms. Rules are
+  pure and tested in `src/lib/reviewPlan.ts`: 7 days since first seen, 5 different
+  days of use, at most once every 120 days. State per phone in AsyncStorage
+  (`review.state.v1`); everyone starts from zero on the first build that has it.
+- A screen calls `useReviewMoment()` right AFTER something went well. Today:
+  Lists → Clear with 3+ bought and nothing left in view; Pet Care → the tap that
+  completes the pet's day. It waits 1.8 s and is cancelled by leaving the screen,
+  typing or backgrounding. Never on launch, after an error or on the paywall.
+- Settings → Account → "Rate One Roof" opens the store page; a button must NOT
+  call the star sheet (both stores say so, and it may show nothing). No "do you
+  like it?" question first and no reward: also against the rules.
+- Testing: a dev build shows the sheet every time but Submit does nothing;
+  TestFlight never shows it (`isAvailableAsync` is false); Android shows it only
+  for an install that came from Play (internal testing works).
