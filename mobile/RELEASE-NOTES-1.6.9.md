@@ -4,7 +4,8 @@ Small release: the store-rating request (see "Asking for a store rating" in
 `CLAUDE.md`) and "Rate One Roof" in Settings. Both platforms.
 
 Builds: iOS 1.6.9 (build 26, sent for App Review 2026-12-30, automatic release)
-and Android 1.6.9 (versionCode 45), both local EAS builds.
+and Android 1.6.9 (versionCode 45, sent for Play review the same day, 100%), both
+local EAS builds.
 
 Play tags: en-US, pt-BR, es-US and es-419 (same Spanish text in both); each
 note ≤500 characters. The notes don't ask for a rating on purpose: Google Play
