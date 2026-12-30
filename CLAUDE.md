@@ -100,6 +100,23 @@ repo; where they disagree, this file wins here.
   - `.casa-still` on `<html>` pauses the looping background animations while
     it listens (they starved the decoder); never pause entrance animations —
     they sit at opacity 0 and the screen goes blank.
+    It also stops the photos' slow zoom (`.casa-kb`, 2026-12-30): with the
+    frame up the page used ~80% of a core drawing (software rendering on a Mac;
+    5% still) and "Oi Casa" was slow or skipped. Any new looping animation on
+    the hub or the frame belongs in that list.
+  - Called while the photo frame is up, Roof opens OVER it (`FrameMode` is
+    z-30, `Grow` z-40) and the frame stays, its slide held; a touch while Roof
+    is up, or a panel Roof opens, takes the frame down. Don't go back to
+    closing it on the call: that redrew the hub just as the mic needed the CPU.
+- **Modo Casa updates itself (2026-12-30, `src/casa/update.ts`).** A wall
+  device never navigates, so it kept running the build it was opened with for
+  days. Every 15 min, if nobody touched it or used Roof for 10 min and nothing
+  is open, it compares the entry script in a `no-store` fetch of `/casa` with
+  its own and reloads (sw.js lets `no-store` requests through). The photos come
+  back by themselves; browser full screen only at the next touch (an installed
+  app keeps it). Chromium keeps mic + sound allowed after such a reload; Safari
+  isn't known to, so there a device with the call on is not reloaded. A device
+  must be reloaded by hand ONCE to get this code.
   iPad / desktop keep Chrome/Safari's recogniser and "Oi Casa" via wake.ts.
   The dock is two rows (orb + Roof + switch, then the status line
   full width, up to 2 lines) — no arrow button, the whole card opens Roof.

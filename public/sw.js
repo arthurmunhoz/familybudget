@@ -49,6 +49,9 @@ self.addEventListener('fetch', (event) => {
   // Leave the dev server alone (HMR, un-hashed modules).
   if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return
 
+  // `no-store` = "what is on the server right now?" (src/casa/update.ts).
+  if (req.cache === 'no-store') return
+
   // Navigations → network-first, fall back to the cached shell offline.
   if (req.mode === 'navigate') {
     // The landing pages are plain static HTML: straight to the network.

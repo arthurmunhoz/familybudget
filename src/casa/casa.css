@@ -951,6 +951,13 @@ html:has(.casa-root) {
 .casa-still .casa-window-glow {
   animation-play-state: paused !important;
 }
+/* The photos' slow zoom redraws the whole screen 60 times a second: with the
+   frame up the detector fell behind and skipped calls (owner, 2026-12-30).
+   Still photos while it listens; the crossfade stays. */
+.casa-still .casa-kb {
+  animation: none !important;
+  will-change: auto;
+}
 .casa-still .casa-roof-live,
 .casa-still .casa-roof-live * {
   animation-play-state: running !important;

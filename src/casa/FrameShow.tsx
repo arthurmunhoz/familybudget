@@ -114,18 +114,21 @@ export function FrameMode({
   members,
   today,
   now,
+  paused = false,
   onExit,
 }: {
   photos: FramePhoto[]
   members: Member[]
   today: string
   now: Date
+  /** Roof is open over the photos: hold the slide. */
+  paused?: boolean
   onExit: () => void
 }) {
   const { t, lang } = useI18n()
   const root = useRef<HTMLDivElement>(null)
   const [ref, box] = useBox<HTMLDivElement>()
-  const photo = useSlideshow(photos, birthdaysToday(members, today), SLIDE_MS)
+  const photo = useSlideshow(photos, birthdaysToday(members, today), SLIDE_MS, !paused)
   const leaving = useRef(false)
   const loc = LOCALE[lang]
 
@@ -145,13 +148,14 @@ export function FrameMode({
   const date = cap(now.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' }))
   const empty = !photos.length
 
+  // z-30: under Roof and the panels (Grow, z-40), over the hub.
   return createPortal(
     <div
       ref={root}
       onPointerDown={() => void exit()}
       role="button"
       aria-label={t('casa.frame.back')}
-      className={`casa-root z-50 ${empty ? 'bg-(--bg)' : 'bg-black'}`}
+      className={`casa-root z-30 ${empty ? 'bg-(--bg)' : 'bg-black'}`}
       style={{ position: 'fixed' }}
     >
       <div ref={ref} className="absolute inset-0">

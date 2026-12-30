@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, ListChecks, Maximize, Minimize, PawPrint, Settings, Sparkles } from 'lucide-react'
 import { useFullscreen } from './fullscreen'
+import { resumed, useAutoUpdate } from './update'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../hooks/useTheme'
 import { useI18n } from '../hooks/useI18n'
@@ -38,6 +39,9 @@ import Widgets, { type WidgetPage } from './Widgets'
 
 const IDLE_LOCK_MS = 2 * 60_000
 const DRIFT_MS = 4 * 60_000
+/** Untouched (and Roof silent) this long = nobody is using it: it may reload
+ *  itself into a new version. */
+const QUIET_MS = 10 * 60_000
 
 type HubPanel = PanelId | 'family'
 
@@ -100,10 +104,14 @@ export default function Hub() {
   const [pendingMoney, setPendingMoney] = useState<PendingMoney | null>(null)
   const [roofOpen, setRoofOpen] = useState(false)
   const [frame, setFrame] = useState(false)
-  const lastTouch = useRef(Date.now())
+  // Back from its own update with the photos up: idle already, so they return.
+  const lastTouch = useRef(resumed()?.frame ? 0 : Date.now())
+  const loadedAt = useRef(Date.now())
+  const roofAt = useRef({ opened: 0, closed: 0 })
 
   const openPanel = useCallback(
     (id: HubPanel, el?: HTMLElement | null, member?: string | null) => {
+      setFrame(false) // Roof may open one from over the photos
       if (id === 'money' && !plan.full) {
         setSheet({ k: 'plan', origin: el?.getBoundingClientRect() ?? null })
         return
@@ -158,10 +166,23 @@ export default function Hub() {
     }, 5000)
     return () => clearInterval(id)
   }, [canIdle, idleMs])
-  // Roof heard "Ei Roof" while the frame was up: give the screen back.
+  // Called while the photos are up, Roof opens OVER them and they stay: taking
+  // the frame down redrew the whole hub in the same instant the microphone
+  // needed the tablet (2026-12-30). Touched meanwhile → the hub comes back.
   useEffect(() => {
-    if (roofOpen) setFrame(false)
+    const at = roofAt.current
+    if (roofOpen) {
+      at.opened = Date.now()
+      return
+    }
+    if (!at.opened) return
+    at.closed = Date.now()
+    if (lastTouch.current >= at.opened) setFrame(false)
   }, [roofOpen])
+  useAutoUpdate(() => ({
+    quiet: !panel && !sheet && !roofOpen && !unlocked && Date.now() - Math.max(lastTouch.current, roofAt.current.closed, loadedAt.current) > QUIET_MS,
+    frame,
+  }))
 
   // ── derived ────────────────────────────────────────────────────────────────
   const loc = LOCALE[lang]
@@ -299,7 +320,7 @@ export default function Hub() {
                 refresh={refresh}
                 hidden={!!panel || !!sheet}
                 onOpenPanel={(id, money) => {
-                  // The frame closes itself while Roof is up; open it once Roof has gone.
+                  // Once Roof has gone (a touch while it was up takes the frame down).
                   if (id === 'frame') setTimeout(() => setFrame(true), 80)
                   else {
                     setPendingMoney(id === 'money' && plan.full ? (money ?? null) : null)
@@ -431,6 +452,7 @@ export default function Hub() {
           members={data.members}
           today={today}
           now={now}
+          paused={roofOpen}
           onExit={() => {
             lastTouch.current = Date.now()
             setFrame(false)
