@@ -2392,8 +2392,10 @@ and add a keep rule for anything it names.
   fetches its settings, and purchase logging is off on the app side too
   (`implicitPurchaseLoggingEnabled: False`). But Meta REFUSED the events: "API
   access blocked" (code 200, subcode 5258005), because the developer account was
-  waiting for "Account confirmation needed" on developers.facebook.com. Don't
-  ship before that is cleared; recheck with a fresh install and
+  waiting for "Account confirmation needed" on developers.facebook.com. CLEARED
+  2026-12-30: a fresh install got `lastInstallResponse => success: true`. (The
+  confirmation page errors while Facebook is switched to the One Roof PAGE;
+  switch to the personal profile.) Recheck with a fresh install and
   `simctl spawn <id> log show --predicate 'eventMessage CONTAINS "FBSDKLog"'`.
 - FBSDK's own privacy manifest declares Device ID (linked, used for TRACKING),
   crash data and other data, with `NSPrivacyTracking: true`. We ask for no ATT
