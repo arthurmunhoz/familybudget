@@ -13,6 +13,10 @@ Character limits are Apple's; I've kept everything within them. Tweak to taste.
 - **SKU**: `oneroof` (private; any unique string)
 - **Primary category**: Lifestyle · **Secondary**: Productivity
 - **Age rating**: 4+ (no objectionable content, no tracking)
+  - Questionnaire updated 2026-12-30: Shared Location = Yes (Whereabouts),
+    Messaging and Chat = Yes, Dating = No, everything else None/No. Brazil shows
+    **A16** (was A12): Apple applies it there to any app with shared location. A lower
+    rating needs an official one from the Ministry of Justice (MJSP).
 - **Support URL**: `https://one-roof-app.vercel.app/support.html`
 - **Marketing URL**: `https://one-roof-app.vercel.app`
 - **Privacy Policy URL**: `https://one-roof-app.vercel.app/privacy.html`
