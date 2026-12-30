@@ -2370,35 +2370,17 @@ and add a keep rule for anything it names.
   ERESOLVE again after a future bump, regenerating the lock works; don't reach
   for `--legacy-peer-deps`.
 
-## Meta (Facebook) SDK — iOS only, install counting for ads (2026-12-24)
-- Why: Meta Ads "App promotion" campaigns refuse the app for iOS 14.5+ without
-  it ("can't use Aggregated Event Measurement"). Meta app id 1170797675351291,
-  linked to ad account 995973119875396 and App Store id 6786347512.
-- How: `react-native-fbsdk-next` is installed ONLY for its native iOS side. The
-  Info.plist keys in `app.config.js` (`META_*`, `SKAdNetworkItems`) start the SDK
-  through the library's Expo AppDelegate subscriber. **No JS imports the
-  package** — keep it that way: its bridge modules are old-architecture, and
-  nothing here logs custom events (family content must never reach Meta).
-- No IDFA (`FacebookAdvertiserIDCollectionEnabled: false`), no
-  `NSUserTrackingUsageDescription`, no ATT prompt. Adding any of them changes the
-  App Privacy label and `public/privacy.html`.
-- Android does not link it (`package.json` → `expo.autolinking.android.exclude`);
-  linking it means a new Play Data safety declaration and R8 keep rules.
-- The App Privacy label in App Store Connect and `public/privacy.html` describe
-  it; the store text that says "No tracking" was written before it.
-- Checked 2026-12-24: `expo prebuild -p ios --clean` + a simulator build compile
-  with it (FBSDK 18.1.1) and `FacebookAppDelegate` is in `ExpoModulesProvider`.
-- Checked 2026-12-29 (1.6.9 Release build in the simulator): the SDK starts,
-  fetches its settings, and purchase logging is off on the app side too
-  (`implicitPurchaseLoggingEnabled: False`). But Meta REFUSED the events: "API
-  access blocked" (code 200, subcode 5258005), because the developer account was
-  waiting for "Account confirmation needed" on developers.facebook.com. CLEARED
-  2026-12-30: a fresh install got `lastInstallResponse => success: true`. (The
-  confirmation page errors while Facebook is switched to the One Roof PAGE;
-  switch to the personal profile.) Recheck with a fresh install and
-  `simctl spawn <id> log show --predicate 'eventMessage CONTAINS "FBSDKLog"'`.
-- FBSDK's own privacy manifest declares Device ID (linked, used for TRACKING),
-  crash data and other data, with `NSPrivacyTracking: true`. We ask for no ATT
-  permission, so the App Privacy answers need care (Guideline 5.1.2).
-  (`pod install` from a plain shell died with "Unicode Normalization not
-  appropriate for ASCII-8BIT": export `LANG=en_US.UTF-8` first.)
+## No Meta (Facebook) SDK — tried and removed (2026-12-30)
+- It was added on 2026-12-24 (`react-native-fbsdk-next`, iOS only) so Meta Ads
+  could count installs, and removed before any release: no store build ever had it.
+- Why removed: App Store Connect's App Privacy form gives as an example of
+  TRACKING "a third-party SDK that combines user data from your app with user
+  data from other developers' apps to … measure advertising efficiency, even if
+  you don't use the SDK for these purposes". Shipping it means answering "used
+  for tracking", an ATT prompt, and dropping "No tracking" from the store text.
+  Not reading the IDFA does not avoid that. Don't re-add it (or a similar ad
+  SDK) without the owner agreeing to all three.
+- Consequence: Meta "App promotion" campaigns can't target the iOS app; a Meta
+  test has to send people to the website. The code is in git (774b4e0).
+- `pod install` from a plain shell can die with "Unicode Normalization not
+  appropriate for ASCII-8BIT": export `LANG=en_US.UTF-8` first.
