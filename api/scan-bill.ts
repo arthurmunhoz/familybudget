@@ -50,25 +50,67 @@ const BILL_SCHEMA = {
         additionalProperties: false,
       },
     },
+    currency: {
+      anyOf: [{ type: 'string' }, { type: 'null' }],
+      description:
+        "ISO code of the bill's currency: 'BRL' for a Brazilian bill (R$, CNPJ, Portuguese), 'USD' for a US one, etc. Null if you can't tell.",
+    },
     tax: {
       anyOf: [{ type: 'number' }, { type: 'null' }],
-      description: 'Tax amount as a plain number, or null if not shown',
+      description:
+        'Tax ADDED on top of the item prices (US sales tax), as a plain number. Null if not shown or if it is already inside the prices.',
     },
     tip: {
       anyOf: [{ type: 'number' }, { type: 'null' }],
-      description: 'Tip / gratuity / service charge amount, or null if not shown',
+      description:
+        'Tip / gratuity / service charge the bill itself charges, as an amount (not a percentage). Null if there is none, or if it is only a suggestion.',
     },
     total: {
       anyOf: [{ type: 'number' }, { type: 'null' }],
-      description: 'Grand total paid, or null if not shown',
+      description: 'Final total to pay, service charge included, or null if not shown',
     },
   },
-  required: ['items', 'tax', 'tip', 'total'],
+  required: ['items', 'currency', 'tax', 'tip', 'total'],
   additionalProperties: false,
 }
 
+// A whole line that is only the service charge ("Taxa de serviço 10%",
+// "10% Serviço", "Gorjeta") — never a dish that merely has the word in it.
+const PCT = String.raw`\(?\d+(?:[.,]\d+)?\s*%\)?`
+const SERVICE_LINE = new RegExp(
+  `^(?:${PCT}\\s*(?:de\\s+)?)?(?:tx\\.?|taxa(?: de)?)?\\s*(?:servi[cç]o|gorjeta|propina|service charge|gratuity)(?:\\s+opcional)?(?:\\s*${PCT})?$`,
+  'i',
+)
+const near = (a: number, b: number) => Math.abs(a - b) <= 0.05
+
+/** Bills differ by country, and the arithmetic settles what the model may not:
+ *  - Brazil: tax is INSIDE the prices (the "tributos" line is informative) and
+ *    the waiters' 10% is usually already charged on the bill.
+ *  - US: sales tax is added on top; the tip is the customer's choice, and
+ *    "suggested tip" lines are not a charge.
+ *  `tip` in the reply always means "already charged on this bill": the app then
+ *  shows it as included instead of asking for one. */
+export function reconcileBill(b: any) {
+  const service = b.items.filter((it: any) => SERVICE_LINE.test(it.name))
+  if (service.length > 0 && service.length < b.items.length) {
+    b.items = b.items.filter((it: any) => !service.includes(it))
+    if (!b.tip) b.tip = service[0].price
+  }
+  const brazil = b.currency === 'BRL'
+  const sum = b.items.reduce((s: number, it: any) => s + it.price, 0)
+  const total = b.total
+  if (brazil) b.tax = null
+  if (total != null && b.tax && near(sum + (b.tip ?? 0), total)) b.tax = null
+  if (total != null && b.tip && !brazil && near(sum + (b.tax ?? 0), total)) b.tip = null
+  // Total is the items plus exactly 10%: the service was charged, just not read.
+  if (brazil && !b.tip && total != null && sum > 0 && near(sum * 1.1, total) && !near(sum, total)) {
+    b.tip = Math.round((total - sum) * 100) / 100
+  }
+  return b
+}
+
 /** Normalize the model output into well-formed items + numeric tax/tip/total. */
-function cleanBill(parsed: any) {
+export function cleanBill(parsed: any) {
   parsed.items = Array.isArray(parsed.items)
     ? parsed.items
         .filter(
@@ -79,7 +121,9 @@ function cleanBill(parsed: any) {
   for (const k of ['tax', 'tip', 'total']) {
     parsed[k] = Number.isFinite(parsed[k]) ? Number(parsed[k]) : null
   }
-  return parsed
+  parsed.currency =
+    typeof parsed.currency === 'string' ? parsed.currency.trim().toUpperCase() : null
+  return reconcileBill(parsed)
 }
 
 export default async function handler(req: any, res: any) {
@@ -176,7 +220,9 @@ export default async function handler(req: any, res: any) {
                   'This is a photo of an itemized restaurant or store bill to split between people.',
                   'Extract every ordered line item with its charged price (the line total, with quantity already multiplied in — if a line shows "2 Tacos 8.00" use price 8.00 and name "2× Tacos").',
                   'Do NOT include subtotal, tax, tip, gratuity, service charge, or grand-total lines among the items.',
-                  'Return tax, tip (gratuity/service charge), and the grand total separately, or null if a value is not printed.',
+                  'Return tax, tip (gratuity/service charge), and the final total separately, or null if a value is not printed.',
+                  'Brazilian bills (R$, CNPJ, "conta", "comanda", "cupom fiscal"): the waiters\' tip normally comes already charged as "Serviço", "Taxa de serviço", "Gorjeta" or "10%" — return that amount as tip even if it says "opcional", and the total WITH it as total. Taxes are already inside the prices: lines such as "Tributos", "Trib aprox", "Lei 12.741", ICMS or ISS are informative, so tax is null. "Couvert" is a normal item. The comma is the decimal separator (1.234,50 = 1234.50).',
+                  'US bills: sales tax is added after the items — return it as tax. The tip is the customer\'s choice: a list of suggested tips (18%, 20%, 22%…) or a blank tip line is NOT a tip, so tip is null. Return a tip only when it was really charged (e.g. "Gratuity 18%" added into the total) or written in by hand.',
                   'All prices as plain numbers in the bill currency.',
                 ].join('\n'),
               },

@@ -16,8 +16,10 @@ const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? ''
 export interface ScannedBill {
   items: SplitItem[]
   tax: number
-  /** A tip already printed on the receipt, if any. */
+  /** A tip / service charge the bill ALREADY charges (Brazil's 10%), else 0. */
   tip: number
+  /** ISO code when the scan could tell ('BRL', 'USD'…). */
+  currency: string | null
 }
 
 /** Why a scan failed, so the screen can say something useful. */
@@ -81,5 +83,6 @@ export async function scanBill(uri: string, signal?: AbortSignal): Promise<Scann
     items,
     tax: Number.isFinite(json.tax) && json.tax > 0 ? json.tax : 0,
     tip: Number.isFinite(json.tip) && json.tip > 0 ? json.tip : 0,
+    currency: typeof json.currency === 'string' ? json.currency : null,
   }
 }

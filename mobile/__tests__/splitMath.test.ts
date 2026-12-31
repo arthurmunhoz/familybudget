@@ -3,7 +3,7 @@
  * shares always add back up to the bill, to the cent — no lost or invented
  * pennies — however unevenly it divides.
  */
-import { apportion, evenSplit, itemSplit, tipAmount, type SplitItem } from '@/apps/calc/splitMath'
+import { apportion, evenSplit, itemSplit, startingTip, tipAmount, wholePct, type SplitItem } from '@/apps/calc/splitMath'
 
 const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
 const cents = (n: number) => Math.round(n * 100)
@@ -81,6 +81,28 @@ describe('itemSplit', () => {
   it('computes a percentage tip on the subtotal', () => {
     expect(tipAmount(33.33, { kind: 'pct', pct: 18 })).toBe(6)
     expect(tipAmount(10, { kind: 'amount', amount: 2.5 })).toBe(2.5)
+  })
+})
+
+describe('tip on the scanned bill', () => {
+  it('uses the tip the bill already charges, whatever the country', () => {
+    expect(startingTip(12.5, 'BRL')).toEqual({ kind: 'amount', amount: 12.5 })
+    expect(startingTip(18, 'USD')).toEqual({ kind: 'amount', amount: 18 })
+  })
+  it('suggests 10% in Brazil and 20% elsewhere when none was charged', () => {
+    expect(startingTip(0, 'BRL')).toEqual({ kind: 'pct', pct: 10 })
+    expect(startingTip(0, 'USD')).toEqual({ kind: 'pct', pct: 20 })
+    expect(startingTip(0, null)).toEqual({ kind: 'pct', pct: 20 })
+  })
+  it('names the percentage only when it is a whole one', () => {
+    expect(wholePct(14.79, 147.9)).toBe(10)
+    expect(wholePct(15, 147.9)).toBeNull()
+    expect(wholePct(0, 100)).toBeNull()
+  })
+  it('adds the included tip once', () => {
+    const r = itemSplit([{ id: '1', name: 'Picanha', price: 100, people: ['Ana', 'Bia'] }], ['Ana', 'Bia'], 0, startingTip(10, 'BRL'))
+    expect(r.total).toBe(110)
+    expect(r.people.map((p) => p.total)).toEqual([55, 55])
   })
 })
 

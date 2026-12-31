@@ -46,7 +46,7 @@ import { pickBillPhoto, scanBill, ScanError, type ScannedBill } from './billScan
 import { TOOL_LOOK, toolCard } from './look'
 import { ChoiceChip, SectionLabel, ToolHeroArt } from './ToolHead'
 import { Avatar, colorFor, firstName } from './shared'
-import { itemSplit, type PersonShare, type SplitItem, type Tip } from './splitMath'
+import { itemSplit, startingTip, wholePct, type PersonShare, type SplitItem, type Tip } from './splitMath'
 import { EditRow, HeroLine, ResultHero, TipGrid } from './steps'
 import { StepTitle, WizardScreen } from './wizard'
 
@@ -76,6 +76,9 @@ export function ItemSplitWizard() {
   const [items, setItems] = useState<SplitItem[]>([])
   const [tax, setTax] = useState(0)
   const [billTip, setBillTip] = useState(0)
+  // The bill already charges a tip: the step says so, and only opens the
+  // options when asked (the 10% is optional in Brazil).
+  const [changeTip, setChangeTip] = useState(false)
   const [tip, setTip] = useState<Tip>({ kind: 'pct', pct: 20 })
   const [people, setPeople] = useState<string[]>([])
   const [nameInput, setNameInput] = useState('')
@@ -112,7 +115,8 @@ export function ItemSplitWizard() {
       setItems(bill.items)
       setTax(bill.tax)
       setBillTip(bill.tip)
-      setTip(bill.tip > 0 ? { kind: 'amount', amount: bill.tip } : { kind: 'pct', pct: 20 })
+      setTip(startingTip(bill.tip, bill.currency))
+      setChangeTip(false)
       // A fresh bill keeps the people but nobody has claimed anything yet.
       setScan({ phase: 'done', uri, count: bill.items.length })
       setTimeout(() => {
@@ -336,7 +340,11 @@ export function ItemSplitWizard() {
     )
   }
 
+  const tipOnBill = billTip > 0 && tip.kind === 'amount' && tip.amount === billTip
+  const billTipPct = wholePct(billTip, result.subtotal)
+
   if (stage === 'extras') {
+    const included = tipOnBill && !changeTip
     return (
       <WizardScreen
         kind="items"
@@ -346,13 +354,39 @@ export function ItemSplitWizard() {
         onBack={onBack}
         primary={{ label: cta, onPress: () => next('summary') }}
       >
-        <StepTitle step={4} steps={STEPS} title={t('bill.q.extras')} hint={t('bill.q.extrasHint')} />
+        <StepTitle
+          step={4}
+          steps={STEPS}
+          title={included ? t('bill.q.tipIncluded') : tax > 0 ? t('bill.q.extras') : t('calc.q.tip')}
+          hint={included ? t('bill.q.tipIncludedHint') : tax > 0 ? t('bill.q.extrasHint') : t('bill.q.tipHint')}
+        />
         <View style={[toolCard(c), { marginBottom: sp.xl, padding: sp.md, gap: 4 }]}>
           <Line label={t('bill.subtotal')} value={formatMoney(result.subtotal)} />
-          <Line label={t('bill.taxFromPhoto')} value={formatMoney(tax)} />
+          {tax > 0 ? <Line label={t('bill.taxFromPhoto')} value={formatMoney(tax)} /> : null}
+          {included ? (
+            <>
+              <Line
+                label={billTipPct ? `${t('bill.tipOnBill')} · ${billTipPct}%` : t('bill.tipOnBill')}
+                value={formatMoney(billTip)}
+              />
+              <Line label={t('bill.billTotal')} value={formatMoney(result.total)} />
+            </>
+          ) : null}
         </View>
-        <SectionLabel>{t('bill.tip')}</SectionLabel>
-        <TipGrid base={result.subtotal} value={tip} onChange={setTip} fromBill={billTip} />
+        {included ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setChangeTip(true)}
+            style={{ alignSelf: 'center', padding: sp.md }}
+          >
+            <Txt style={{ fontFamily: fonts.semibold, fontSize: 14, color: TINT }}>{t('bill.changeTip')}</Txt>
+          </Pressable>
+        ) : (
+          <>
+            <SectionLabel>{t('bill.tip')}</SectionLabel>
+            <TipGrid base={result.subtotal} value={tip} onChange={setTip} fromBill={billTip} />
+          </>
+        )}
       </WizardScreen>
     )
   }
@@ -360,7 +394,7 @@ export function ItemSplitWizard() {
   // ── summary ─────────────────────────────────────────────────────────────
   const tipLabel =
     tip.kind === 'amount'
-      ? formatMoney(result.tip)
+      ? `${t('calc.tipFromBill')} · ${formatMoney(result.tip)}`
       : tip.pct === 0
         ? t('calc.noTip')
         : `${tip.pct}% · ${formatMoney(result.tip)}`
@@ -396,7 +430,7 @@ export function ItemSplitWizard() {
       onBack={onBack}
       swipeBack
       primary={{ label: t('calc.share'), onPress: share, icon: <Share2 size={18} color="#fff" /> }}
-      secondary={{ label: t('common.done'), onPress: exit }}
+      secondary={{ label: t('common.close'), onPress: exit }}
     >
       <StepTitle step={5} steps={STEPS} title={t('calc.q.summary')} hint={t('bill.summaryHint')} />
       <SummaryStep result={result} />
@@ -712,7 +746,7 @@ function SummaryStep({ result }: { result: ReturnType<typeof itemSplit> }) {
     <View style={{ gap: sp.sm }}>
       <ResultHero kicker={t('bill.billTotal')} amount={formatMoney(result.total)}>
         <HeroLine faint>
-          {t('bill.totalBreakdown', {
+          {t(result.tax > 0 ? 'bill.totalBreakdown' : 'bill.totalBreakdownNoTax', {
             subtotal: formatMoney(result.subtotal),
             tax: formatMoney(result.tax),
             tip: formatMoney(result.tip),
@@ -720,7 +754,7 @@ function SummaryStep({ result }: { result: ReturnType<typeof itemSplit> }) {
         </HeroLine>
       </ResultHero>
       {result.people.map((p) => (
-        <PersonCard key={p.name} share={p} />
+        <PersonCard key={p.name} share={p} hasTax={result.tax > 0} />
       ))}
       {result.unassigned.length > 0 ? (
         <View style={[styles.found, { backgroundColor: TINT + '14', borderColor: TINT + '55' }]}>
@@ -737,7 +771,7 @@ function SummaryStep({ result }: { result: ReturnType<typeof itemSplit> }) {
   )
 }
 
-function PersonCard({ share }: { share: PersonShare }) {
+function PersonCard({ share, hasTax }: { share: PersonShare; hasTax: boolean }) {
   const { c } = useTheme()
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -767,7 +801,7 @@ function PersonCard({ share }: { share: PersonShare }) {
               small
             />
           ))}
-          <Line label={t('bill.taxTipShare')} value={formatMoney(share.extras)} small />
+          <Line label={t(hasTax ? 'bill.taxTipShare' : 'bill.tip')} value={formatMoney(share.extras)} small />
         </View>
       ) : null}
     </Card>

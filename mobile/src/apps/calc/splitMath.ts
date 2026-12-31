@@ -68,6 +68,20 @@ export function tipAmount(subtotal: number, tip: Tip): number {
   return tip.kind === 'pct' ? fromCents(Math.round((toCents(subtotal) * tip.pct) / 100)) : tip.amount
 }
 
+/** What the tip step starts on: the tip the bill already charges, else a
+ *  suggestion — 10% on a Brazilian bill, 20% elsewhere. */
+export function startingTip(billTip: number, currency: string | null): Tip {
+  if (billTip > 0) return { kind: 'amount', amount: billTip }
+  return { kind: 'pct', pct: currency === 'BRL' ? 10 : 20 }
+}
+
+/** "10" when a charged amount is a whole percentage of the items, else null. */
+export function wholePct(amount: number, subtotal: number): number | null {
+  if (amount <= 0 || subtotal <= 0) return null
+  const pct = Math.round((amount / subtotal) * 100)
+  return pct > 0 && Math.abs(toCents(subtotal) * pct / 100 - toCents(amount)) <= 5 ? pct : null
+}
+
 export interface PersonShare {
   name: string
   items: { id: string; name: string; share: number; ways: number }[]

@@ -1462,6 +1462,13 @@ Architecture, systems, remaining setup, and the improvement backlog are in
     scan (`billScan.ts` → `/api/scan-bill`), read-only; people can drop a
     misread line or re-scan. The processing screen's stages are paced on a
     timer (the API is one request). Plus-gated in the hub AND on the route.
+    **Bills differ by country (2026-12-31).** `tip` from `/api/scan-bill` means
+    "already charged on this bill" (Brazil's 10%, a US auto-gratuity): the tax &
+    tip step then says it's included instead of asking ("Change the tip" opens
+    the options — the 10% is optional). Brazilian tax is inside the prices, so
+    `tax` is null and hidden; US suggested tips are not a tip. The prompt says
+    it and `reconcileBill()` settles it with arithmetic. `currency` only picks
+    the suggestion when no tip was charged (`startingTip`: BRL 10%, else 20%).
   - **Printable cards** (`printables/`): a template is data (inches, copies per
     sheet, fields, a card component with FIXED print colours) and
     `PrintableEditor` makes any template a full tool — live preview, colour,

@@ -151,7 +151,7 @@ export function EvenSplitWizard({
       onBack={onBack}
       swipeBack
       primary={{ label: t('calc.share'), onPress: share, icon: <Share2 size={18} color="#fff" /> }}
-      secondary={{ label: t('common.done'), onPress: exit }}
+      secondary={{ label: t('common.close'), onPress: exit }}
     >
       <StepTitle step={4} steps={STEPS} title={t('calc.q.summary')} hint={t('calc.q.summaryHint')} />
       <ResultHero kicker={t('calc.eachPays')} amount={formatMoney(r.per)}>
