@@ -75,10 +75,10 @@ const BILL_SCHEMA = {
 }
 
 // A whole line that is only the service charge ("Taxa de serviço 10%",
-// "10% Serviço", "Gorjeta") — never a dish that merely has the word in it.
+// "1× Taxa de Serviço", "10% Serviço", "Gorjeta") — never a dish that merely has the word in it.
 const PCT = String.raw`\(?\d+(?:[.,]\d+)?\s*%\)?`
 const SERVICE_LINE = new RegExp(
-  `^(?:${PCT}\\s*(?:de\\s+)?)?(?:tx\\.?|taxa(?: de)?)?\\s*(?:servi[cç]o|gorjeta|propina|service charge|gratuity)(?:\\s+opcional)?(?:\\s*${PCT})?$`,
+  `^(?:\\d+\\s*(?:[x×]\\s*|un\\.?\\s+|\\s))?(?:${PCT}\\s*(?:de\\s+)?)?(?:tx\\.?|taxa(?: de)?)?\\s*(?:servi[cç]o|gorjeta|propina|service charge|gratuity)(?:\\s+opcional)?(?:\\s*${PCT})?$`,
   'i',
 )
 const near = (a: number, b: number) => Math.abs(a - b) <= 0.05
