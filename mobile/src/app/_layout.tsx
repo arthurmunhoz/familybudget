@@ -27,7 +27,8 @@ import { registerLocationTask } from '@/lib/locationTask';
 import { useLiveResponder } from '@/lib/liveLocation';
 import { registerGeofenceTask } from '@/lib/placesTask';
 import { PlusProvider } from '@/lib/plus';
-import { I18nProvider } from '@/hooks/useI18n';
+import { useCurrency } from '@/lib/currency';
+import { I18nProvider, useI18n } from '@/hooks/useI18n';
 import { AppPrefsProvider } from '@/hooks/useAppPrefs';
 import { TilePrefProvider } from '@/hooks/useTilePref';
 import { useSyncNudgeWidget } from '@/hooks/useSyncNudgeWidget';
@@ -103,6 +104,13 @@ function Chrome() {
   const { mode } = useThemePref();
   const { scheme } = useSchemePref();
   const isDark = mode === 'dark';
+  // formatMoney / formatDay are plain functions, so the React Compiler keeps
+  // their old text when only the currency or language moved: a new key redraws
+  // each screen. Not Settings — that's where both are changed, and it would
+  // jump back to the top under the user's finger.
+  const currency = useCurrency();
+  const { lang } = useI18n();
+  const written = `${currency}-${lang}`;
   useSyncNudgeWidget();
   useLiveResponder();
   // Register this device's geofences on launch/foreground, not just when the
@@ -148,8 +156,8 @@ function Chrome() {
           }}
           screenLayout={
             GLASS
-              ? ({ children }) => (
-                  <View style={{ flex: 1 }}>
+              ? ({ children, route }) => (
+                  <View key={route.name === 'settings' ? 'settings' : written} style={{ flex: 1 }}>
                     <GlassWash dark={isDark} scheme={scheme} />
                     {children}
                   </View>

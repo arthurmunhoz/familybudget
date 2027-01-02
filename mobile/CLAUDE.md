@@ -1143,16 +1143,18 @@ Architecture, systems, remaining setup, and the improvement backlog are in
   cropper over it. Reusable for any round avatar; the crop maths is in
   `cropRect` (source pixels, not screen), kept separate so it can be reasoned
   about without a device.
-- **Currency = the country the app was installed in (owner, 2027-01; `lib/currency`).**
-  No setting, no DB column, nothing converted — two phones of one family in
-  different countries write the same number with different symbols. iOS: the
-  Region setting. Android has none (its locale is a LANGUAGE), so the time zone
-  decides US / Brazil, else the locale, and the first answer is kept in
-  AsyncStorage. NEVER hardcode `$`, `0.00` or `'en-US'`: use `formatMoney`,
+- **Currency: one per FAMILY, default by country (owner, 2027-01; `lib/currency`,
+  `lib/familyCurrency`).** `households.currency` (migration 123, owner-only,
+  Settings › Family). While null, each phone uses its country's and the owner's
+  app saves its own as the family's on launch. Nothing is converted. Country on
+  iOS = the Region setting; Android has none (its locale is a LANGUAGE), so the
+  time zone decides US / Brazil, else the locale, and the first answer is kept.
+  A change redraws every screen but Settings through the `key` in `_layout`'s
+  `screenLayout` (the compiler memoises `formatMoney` by amount). NEVER hardcode `$`, `0.00` or `'en-US'`: use `formatMoney`,
   `currencySymbol()`, `zeroAmount()`, `amountText()` (number → field) and
   `parseAmount()` (field → number). The iOS Money widget prefers the App Group
-  key `money_symbol` over the server's '$'. Modo Casa does the same from the
-  browser's time zone (`src/lib/format.ts` at the repo root).
+  key `money_symbol` over the server's '$'. Modo Casa reads the same column
+  (`src/casa/data.ts`), else the browser's time zone.
   Dates from `lib/format` (and `timeAgo`) follow the app language through
   `setDateLang`, called by the i18n provider.
 - **i18n** `@/hooks/useI18n`: `useI18n()` → `{ t, lang, setLang }`. Dicts in
@@ -1482,12 +1484,12 @@ Architecture, systems, remaining setup, and the improvement backlog are in
     it and `reconcileBill()` settles it with arithmetic. `currency` picks the
     suggestion when no tip was charged (`startingTip`: BRL 10%, else 20%) and
     how every amount of the by-item split is written (`formatMoneyIn`, "R$ 14,10";
-    unknown = the phone's currency).
+    unknown = the family's currency).
     **"Add my share to Money"** (`AddToMoney`, 2027-01) ends both splits: it only
     OPENS the budget's entry form prefilled (route params `add`, `amount`,
     `label`, `category` → `MonthDetail initialEntry`), asking which budget when
     there are several. By item it shows only when the signed-in member is one of
-    the people and the bill's currency is the phone's.
+    the people and the bill's currency is the family's.
   - **Printable cards** (`printables/`): a template is data (inches, copies per
     sheet, fields, a card component with FIXED print colours) and
     `PrintableEditor` makes any template a full tool — live preview, colour,

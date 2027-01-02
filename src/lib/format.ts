@@ -1,15 +1,33 @@
 import type { Period } from './types'
 
-// Modo Casa writes money in the currency of the country the device is in, like
-// the phones do (mobile/src/lib/currency.ts). A browser has no region setting —
-// "pt-BR" is a language — so the time zone answers: Brazil, else dollars.
+// Modo Casa writes money in the family's currency (households.currency, set in
+// the phone app), like the phones do (mobile/src/lib/currency.ts). A family
+// without one: the time zone says the country, Brazil or else dollars — a
+// browser has no region setting, "pt-BR" is a language.
 const BR_ZONE =
   /^(Brazil\/.+|America\/(Sao_Paulo|Bahia|Fortaleza|Recife|Maceio|Belem|Araguaina|Santarem|Manaus|Cuiaba|Campo_Grande|Porto_Velho|Boa_Vista|Rio_Branco|Porto_Acre|Eirunepe|Noronha))$/
 const inBrazil = BR_ZONE.test(Intl.DateTimeFormat().resolvedOptions().timeZone ?? '')
-const money = new Intl.NumberFormat(inBrazil ? 'pt-BR' : 'en-US', {
-  style: 'currency',
-  currency: inBrazil ? 'BRL' : 'USD',
-})
+const LOCALE: Record<string, string> = {
+  USD: 'en-US',
+  BRL: 'pt-BR',
+  MXN: 'es-MX',
+  ARS: 'es-AR',
+  CLP: 'es-CL',
+  COP: 'es-CO',
+  PEN: 'es-PE',
+  UYU: 'es-UY',
+  GBP: 'en-GB',
+  CAD: 'en-CA',
+  AUD: 'en-AU',
+}
+const countryCurrency = inBrazil ? 'BRL' : 'USD'
+const formatFor = (code: string) => new Intl.NumberFormat(LOCALE[code] ?? navigator.language, { style: 'currency', currency: code })
+let money = formatFor(countryCurrency)
+
+/** Called with the family's data, before the screens that show it draw. */
+export function setMoneyCurrency(code: string | null): void {
+  money = formatFor(code && /^[A-Z]{3}$/.test(code) ? code : countryCurrency)
+}
 
 export function formatMoney(amount: number): string {
   return money.format(amount)

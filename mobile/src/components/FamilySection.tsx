@@ -14,10 +14,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
-import { Crown, House, Pencil, RefreshCw, Share2, UserRound, X } from "lucide-react-native";
+import { ChevronsUpDown, Crown, House, Pencil, RefreshCw, Share2, UserRound, X } from "lucide-react-native";
 
 import { Pressable } from "@/components/Pressable";
 import { Card, Txt } from "@/components/ui";
+import { SelectSheet } from "@/components/form";
+import { CURRENCIES, useCurrency } from "@/lib/currency";
+import { saveFamilyCurrency } from "@/lib/familyCurrency";
+import type { TKey } from "@/lib/i18n";
+import { formatMoneyIn } from "@/lib/format";
 import { shareInvite } from "@/lib/invite";
 import { useI18n } from "@/hooks/useI18n";
 import { useAuth } from "@/lib/auth";
@@ -200,6 +205,25 @@ export function FamilySection({ highlight = false }: { highlight?: boolean }) {
     void load();
   }
 
+  const currency = useCurrency();
+  const [pickingCurrency, setPickingCurrency] = useState(false);
+  // A phone from a country outside the list still shows its own.
+  const currencies = CURRENCIES.includes(currency)
+    ? CURRENCIES
+    : [currency, ...CURRENCIES];
+  const currencyName = (code: string) =>
+    CURRENCIES.includes(code) ? t(`currency.${code}` as TKey) : code;
+
+  async function pickCurrency(code: string) {
+    setPickingCurrency(false);
+    if (!hid || !code || code === currency) return;
+    try {
+      await saveFamilyCurrency(hid, code);
+    } catch {
+      Alert.alert(t("household.currencyError"));
+    }
+  }
+
   const title = name ?? t("household.title");
   const meta = t("household.memberCount", {
     count: members.length,
@@ -367,6 +391,30 @@ export function FamilySection({ highlight = false }: { highlight?: boolean }) {
           ) : null}
         </View>
 
+        {/* the family's currency: the owner changes it, members see it */}
+        <Pressable
+          onPress={() => setPickingCurrency(true)}
+          disabled={!isOwner}
+          accessibilityRole={isOwner ? "button" : undefined}
+          style={({ pressed }) => [
+            s.currency,
+            { borderTopColor: c.border, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt style={{ fontFamily: fonts.semibold, color: c.text }}>
+              {t("household.currency")}
+            </Txt>
+            <Txt variant="faint" style={{ fontSize: 12 }}>
+              {t(isOwner ? "household.currencyHint" : "household.currencyOwner")}
+            </Txt>
+          </View>
+          <Txt style={{ color: isOwner ? c.accent : c.textMuted, fontFamily: fonts.semibold }}>
+            {currencyName(currency)}
+          </Txt>
+          {isOwner ? <ChevronsUpDown size={15} color={c.accent} /> : null}
+        </Pressable>
+
         {/* invite code: a ticket you hand out */}
         <View style={[s.block, { borderTopColor: c.border }]}>
           <Txt style={[s.label, { color: c.textMuted }]}>
@@ -464,6 +512,18 @@ export function FamilySection({ highlight = false }: { highlight?: boolean }) {
         <FamilySwitcher />
       </Card>
 
+      <SelectSheet
+        visible={pickingCurrency}
+        title={t("household.currency")}
+        value={currency}
+        options={currencies.map((code) => ({
+          value: code,
+          label: currencyName(code),
+          hint: formatMoneyIn(1234.5, code),
+        }))}
+        onPick={(code) => void pickCurrency(code)}
+        onClose={() => setPickingCurrency(false)}
+      />
       {editing === "family" && name ? (
         <NameSheet
           icon={<House size={24} color="#fff" />}
@@ -545,6 +605,14 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: sp.md,
     paddingVertical: 12,
+  },
+  currency: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp.sm,
+    paddingHorizontal: sp.md,
+    paddingVertical: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   ownerTag: {
     flexDirection: "row",

@@ -1,6 +1,6 @@
 import type { Period } from './types'
 
-import { deviceCurrency, localeFor } from './currency'
+import { activeCurrency, localeFor } from './currency'
 import type { Lang } from './i18n'
 
 // ── Money ────────────────────────────────────────────────────────────────────
@@ -22,9 +22,9 @@ function moneyFormat(code: string, maxDigits?: number): Intl.NumberFormat {
   return fmt
 }
 
-/** Money in this phone's currency (see lib/currency): "$14.10", "R$ 14,10". */
+/** Money in the family's currency (see lib/currency): "$14.10", "R$ 14,10". */
 export function formatMoney(amount: number): string {
-  return moneyFormat(deviceCurrency()).format(amount)
+  return moneyFormat(activeCurrency()).format(amount)
 }
 
 /** Money in a given currency, for amounts read off a document that has its own
@@ -36,7 +36,7 @@ export function formatMoneyIn(amount: number, currency: string | null): string {
 
 /** With extra precision for tiny per-unit prices: "R$ 0,0125". */
 export function formatPerUnit(amount: number): string {
-  return moneyFormat(deviceCurrency(), 4).format(amount)
+  return moneyFormat(activeCurrency(), 4).format(amount)
 }
 
 /** Just the symbol ("R$"), for the amount fields. */
@@ -44,10 +44,17 @@ export function currencySymbol(): string {
   return formatMoney(0).replace(/[\d.,\s]/g, '') || '$'
 }
 
-const commaDecimal = () => formatMoney(1.5).includes(',')
+const commaDecimal = () => {
+  try {
+    return new Intl.NumberFormat(localeFor(activeCurrency())).format(1.5).includes(',')
+  } catch {
+    return false
+  }
+}
 
-/** The empty amount field's hint: "0.00" / "0,00". */
-export const zeroAmount = () => (commaDecimal() ? '0,00' : '0.00')
+/** The empty amount field's hint: "0.00" / "0,00" ("0" for a currency
+ *  without cents). */
+export const zeroAmount = () => formatMoney(0).replace(/[^\d.,]/g, '').replace(/^[.,]+|[.,]+$/g, '')
 
 /** A stored amount as the text of an amount field: "104,77" where the comma is
  *  the decimal, so it reads like what the person would type. */

@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useCachedQuery } from '../hooks/useCachedQuery'
 import { memberColor, occurrencesByDay, compareOccurrences, addDays, type Occurrence } from '../lib/calendar'
 import { dailyChecklist, routineStatus, overdueEvents } from '../lib/petCare'
+import { setMoneyCurrency } from '../lib/format'
 import { getSignedUrls } from '../lib/signedUrls'
 import { supabase } from '../lib/supabase'
 import type {
@@ -33,6 +34,8 @@ export interface Member {
 
 export interface HubData {
   householdName: string
+  /** In the data so a change redraws the screens (formatMoney reads it). */
+  currency: string | null
   members: Member[]
   events: CalendarEvent[]
   open: ShoppingItem[]
@@ -46,6 +49,7 @@ export interface HubData {
 
 const EMPTY: HubData = {
   householdName: '',
+  currency: null,
   members: [],
   events: [],
   open: [],
@@ -59,8 +63,10 @@ const EMPTY: HubData = {
 
 async function loadHub(householdId: string, fallback: { email: string; display_name: string }[]): Promise<HubData> {
   const since = addDays(isoToday(), -400)
-  const [hh, mem, prof, ev, open, checked, stores, pets, tasks, done, petEv] = await Promise.all([
+  const [hh, cur, mem, prof, ev, open, checked, stores, pets, tasks, done, petEv] = await Promise.all([
     supabase.from('households').select('name').eq('id', householdId).maybeSingle(),
+    // On its own: a server without migration 123 only fails this one.
+    supabase.from('households').select('currency').eq('id', householdId).maybeSingle(),
     supabase.from('household_members').select('email, display_name, joined_at').eq('household_id', householdId).order('joined_at'),
     supabase.from('member_profiles').select('*'),
     supabase.from('calendar_events').select('*'),
@@ -83,7 +89,10 @@ async function loadHub(householdId: string, fallback: { email: string; display_n
     ...petRows.map((p) => p.photo_path).filter(Boolean),
   ] as string[]
   const urls = paths.length ? await getSignedUrls(paths).catch(() => ({}) as Record<string, string>) : {}
+  const currency = (cur.data as { currency?: string | null } | null)?.currency ?? null
+  if (!cur.error) setMoneyCurrency(currency)
   return {
+    currency,
     householdName: (hh.data as { name?: string } | null)?.name ?? '',
     members: roster.map((r) => {
       const a = avatarRows.find((p) => p.email === r.email)?.avatar_path

@@ -336,7 +336,7 @@ one.
   `expo_push_tokens`): UPDATE `with check` also requires
   `is_member_of(household_id)`. New own-row tables must do the same.
 - `households` is updatable only by the household OWNER and only `name`,
-  `backdrop_path` (column grants). The Plus link / `is_internal` are
+  `backdrop_path`, `currency` (column grants). The Plus link / `is_internal` are
   server-only.
 - Modo Casa device sessions are restricted in SQL — see `mobile/CLAUDE.md`
   (Modo Casa). A new sensitive table should get a `<table>_no_casa`

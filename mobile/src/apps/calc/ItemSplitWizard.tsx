@@ -38,7 +38,7 @@ import { Pressable } from '@/components/Pressable'
 import { Card, Txt } from '@/components/ui'
 import { useI18n } from '@/hooks/useI18n'
 import { useAuth } from '@/lib/auth'
-import { deviceCurrency } from '@/lib/currency'
+import { activeCurrency } from '@/lib/currency'
 import { formatMoneyIn } from '@/lib/format'
 import { usePlus } from '@/lib/plus'
 import { fonts, radius, sp, useTheme } from '@/theme/theme'
@@ -411,7 +411,7 @@ export function ItemSplitWizard() {
   // another currency than the one Money is kept in.
   const me = profile ? profile.display_name?.trim() || profile.email : null
   const mine = result.people.find((p) => p.name === me)?.total ?? 0
-  const canAdd = mine > 0 && (!currency || currency === deviceCurrency())
+  const canAdd = mine > 0 && (!currency || currency === activeCurrency())
 
   function share() {
     const lines = [

@@ -83,3 +83,29 @@ describe('dates follow the app language', () => {
     expect(us.periodTitle('monthly', '2026-06-01')).toBe('Junio de 2026')
   })
 })
+
+describe('the family currency wins over the country', () => {
+  it('everything follows it, and null goes back to the country', () => {
+    mockZone.timeZone = 'America/New_York'
+    jest.isolateModules(() => {
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      const cur = require('@/lib/currency') as typeof import('@/lib/currency')
+      const f = require('@/lib/format') as typeof import('@/lib/format')
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      const seen = jest.fn()
+      cur.subscribeCurrency(seen)
+      expect(f.formatMoney(10)).toBe('$10.00')
+      cur.setFamilyCurrency('BRL')
+      expect([plain(f.formatMoney(1234.5)), f.currencySymbol(), f.zeroAmount()]).toEqual(['R$ 1.234,50', 'R$', '0,00'])
+      expect(cur.countryCurrency()).toBe('USD')
+      cur.setFamilyCurrency('BRL')
+      expect(seen).toHaveBeenCalledTimes(1)
+      cur.setFamilyCurrency('CLP')
+      expect([f.currencySymbol(), f.zeroAmount(), f.parseAmount('1.500')]).toEqual(['$', '0', 1500])
+      cur.setFamilyCurrency('PEN')
+      expect(f.currencySymbol()).toBe('S/')
+      cur.setFamilyCurrency('nope')
+      expect(f.formatMoney(10)).toBe('$10.00')
+    })
+  })
+})

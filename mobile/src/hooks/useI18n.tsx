@@ -10,9 +10,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
-import { loadCurrency } from '../lib/currency'
+import { loadCurrency, subscribeCurrency } from '../lib/currency'
+import { syncFamilyCurrency } from '../lib/familyCurrency'
 import { setDateLang } from '../lib/format'
 import { syncMoneySymbol } from '../lib/widget'
 import { DICTS, detectLang, type Lang, type TKey } from '../lib/i18n'
@@ -50,15 +52,29 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // children of this very render already read it.
   setDateLang(lang)
 
-  // Android keeps the currency of its first launch (lib/currency); a re-render
-  // is only needed when that differs from what was just detected.
-  const [, setCurrency] = useState<string | null>(null)
+  // The family's currency: what this phone remembers at once, then the server's
+  // answer on login, on a family switch and on every return to the app (the
+  // owner may have changed it on another phone). Screens redraw through the key
+  // in _layout's screenLayout; the widget symbol follows here.
   useEffect(() => {
-    void loadCurrency().then((code) => {
-      setCurrency(code)
-      syncMoneySymbol()
-    })
+    void loadCurrency().then(syncMoneySymbol)
+    return subscribeCurrency(syncMoneySymbol)
   }, [])
+  const household = profile?.household_id ?? null
+  const isOwner = profile?.role === 'owner'
+  useEffect(() => {
+    if (!household) return
+    let gone = false
+    const sync = () => void syncFamilyCurrency(household, isOwner, () => gone).catch(() => {})
+    sync()
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') sync()
+    })
+    return () => {
+      gone = true
+      sub.remove()
+    }
+  }, [household, isOwner])
 
   // Hydrate the cached choice on mount.
   useEffect(() => {
