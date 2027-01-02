@@ -189,7 +189,8 @@ export function TipGrid({
           : { backgroundColor: c.card, borderColor: c.border, borderWidth: StyleSheet.hairlineWidth },
       ]}
     >
-      <Txt style={{ fontSize: 22, fontFamily: fonts.display, color: on ? look.tint : c.text }}>{top}</Txt>
+      {/* "Sem gorjeta" wraps to two lines: centred and with a tight lineHeight */}
+      <Txt style={{ fontSize: 22, lineHeight: 26, textAlign: 'center', fontFamily: fonts.display, color: on ? look.tint : c.text }}>{top}</Txt>
       <Txt style={{ fontSize: 13, color: on ? look.tint : c.textMuted, fontVariant: ['tabular-nums'] }}>
         {bottom}
       </Txt>
@@ -377,6 +378,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
     paddingHorizontal: sp.xs,
+    paddingVertical: sp.sm,
   },
   editRow: {
     flexDirection: 'row',
