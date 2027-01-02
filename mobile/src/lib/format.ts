@@ -9,6 +9,21 @@ export function formatMoney(amount: number): string {
   return usd.format(amount)
 }
 
+const byCurrency = new Map<string, Intl.NumberFormat>()
+
+/** Money in a given currency ("R$ 14,10"), for amounts read off a document that
+ *  has its own. An unknown or malformed code falls back to formatMoney. */
+export function formatMoneyIn(amount: number, currency: string | null): string {
+  const code = currency?.trim().toUpperCase()
+  if (!code || code === 'USD' || !/^[A-Z]{3}$/.test(code)) return formatMoney(amount)
+  let fmt = byCurrency.get(code)
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(code === 'BRL' ? 'pt-BR' : 'en-US', { style: 'currency', currency: code })
+    byCurrency.set(code, fmt)
+  }
+  return fmt.format(amount)
+}
+
 function parseISO(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number)
   return new Date(y, m - 1, d)

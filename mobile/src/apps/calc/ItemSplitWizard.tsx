@@ -38,7 +38,7 @@ import { Pressable } from '@/components/Pressable'
 import { Card, Txt } from '@/components/ui'
 import { useI18n } from '@/hooks/useI18n'
 import { useAuth } from '@/lib/auth'
-import { formatMoney } from '@/lib/format'
+import { formatMoneyIn } from '@/lib/format'
 import { usePlus } from '@/lib/plus'
 import { fonts, radius, sp, useTheme } from '@/theme/theme'
 
@@ -56,6 +56,7 @@ const STEPS = 5
 const progressIndex = (s: Stage) => Math.max(0, ORDER.indexOf(s) - 1)
 const LOOK = TOOL_LOOK.items
 const TINT = LOOK.tint
+type Money = (n: number) => string
 
 type ScanState =
   | { phase: 'working'; uri: string }
@@ -76,6 +77,9 @@ export function ItemSplitWizard() {
   const [items, setItems] = useState<SplitItem[]>([])
   const [tax, setTax] = useState(0)
   const [billTip, setBillTip] = useState(0)
+  // The bill's own currency: a Brazilian bill reads in R$ on any phone.
+  const [currency, setCurrency] = useState<string | null>(null)
+  const money: Money = (n) => formatMoneyIn(n, currency)
   // The bill already charges a tip: the step says so, and only opens the
   // options when asked (the 10% is optional in Brazil).
   const [changeTip, setChangeTip] = useState(false)
@@ -115,6 +119,7 @@ export function ItemSplitWizard() {
       setItems(bill.items)
       setTax(bill.tax)
       setBillTip(bill.tip)
+      setCurrency(bill.currency)
       setTip(startingTip(bill.tip, bill.currency))
       setChangeTip(false)
       // A fresh bill keeps the people but nobody has claimed anything yet.
@@ -280,7 +285,7 @@ export function ItemSplitWizard() {
         }}
       >
         <StepTitle step={2} steps={STEPS} title={t('bill.people')} hint={t('bill.peopleHint')} />
-        <FoundBanner count={items.length} subtotal={result.subtotal} />
+        <FoundBanner count={items.length} subtotal={result.subtotal} money={money} />
         <PeopleStep
           people={people}
           suggestions={suggestions}
@@ -335,6 +340,7 @@ export function ItemSplitWizard() {
           onToggle={toggle}
           onAll={shareAll}
           onRemove={removeItem}
+          money={money}
         />
       </WizardScreen>
     )
@@ -361,15 +367,15 @@ export function ItemSplitWizard() {
           hint={included ? t('bill.q.tipIncludedHint') : tax > 0 ? t('bill.q.extrasHint') : t('bill.q.tipHint')}
         />
         <View style={[toolCard(c), { marginBottom: sp.xl, padding: sp.md, gap: 4 }]}>
-          <Line label={t('bill.subtotal')} value={formatMoney(result.subtotal)} />
-          {tax > 0 ? <Line label={t('bill.taxFromPhoto')} value={formatMoney(tax)} /> : null}
+          <Line label={t('bill.subtotal')} value={money(result.subtotal)} />
+          {tax > 0 ? <Line label={t('bill.taxFromPhoto')} value={money(tax)} /> : null}
           {included ? (
             <>
               <Line
                 label={billTipPct ? `${t('bill.tipOnBill')} · ${billTipPct}%` : t('bill.tipOnBill')}
-                value={formatMoney(billTip)}
+                value={money(billTip)}
               />
-              <Line label={t('bill.billTotal')} value={formatMoney(result.total)} />
+              <Line label={t('bill.billTotal')} value={money(result.total)} />
             </>
           ) : null}
         </View>
@@ -384,7 +390,7 @@ export function ItemSplitWizard() {
         ) : (
           <>
             <SectionLabel>{t('bill.tip')}</SectionLabel>
-            <TipGrid base={result.subtotal} value={tip} onChange={setTip} fromBill={billTip} />
+            <TipGrid base={result.subtotal} value={tip} onChange={setTip} fromBill={billTip} money={money} />
           </>
         )}
       </WizardScreen>
@@ -394,15 +400,15 @@ export function ItemSplitWizard() {
   // ── summary ─────────────────────────────────────────────────────────────
   const tipLabel =
     tip.kind === 'amount'
-      ? `${t('calc.tipFromBill')} · ${formatMoney(result.tip)}`
+      ? `${t('calc.tipFromBill')} · ${money(result.tip)}`
       : tip.pct === 0
         ? t('calc.noTip')
-        : `${tip.pct}% · ${formatMoney(result.tip)}`
+        : `${tip.pct}% · ${money(result.tip)}`
 
   function share() {
     const lines = [
-      t('bill.shareHeader', { total: formatMoney(result.total) }),
-      ...result.people.map((p) => `${p.name}: ${formatMoney(p.total)}`),
+      t('bill.shareHeader', { total: money(result.total) }),
+      ...result.people.map((p) => `${p.name}: ${money(p.total)}`),
     ]
     void Share.share({ message: lines.join('\n') })
   }
@@ -433,7 +439,7 @@ export function ItemSplitWizard() {
       secondary={{ label: t('common.close'), onPress: exit }}
     >
       <StepTitle step={5} steps={STEPS} title={t('calc.q.summary')} hint={t('bill.summaryHint')} />
-      <SummaryStep result={result} />
+      <SummaryStep result={result} money={money} />
       <View style={{ height: sp.lg }} />
       <View style={[toolCard(c), { overflow: 'hidden' }]}>
         <EditRow first icon={UsersRound} label={t('bill.peopleShort')} value={String(people.length)} onPress={() => edit('people')} />
@@ -567,14 +573,14 @@ function ScanningStep({ scan }: { scan: ScanState }) {
   )
 }
 
-function FoundBanner({ count, subtotal }: { count: number; subtotal: number }) {
+function FoundBanner({ count, subtotal, money }: { count: number; subtotal: number; money: Money }) {
   const { c } = useTheme()
   const { t } = useI18n()
   return (
     <View style={[styles.found, { backgroundColor: TINT + '14', borderColor: TINT + '55' }]}>
       <ReceiptText size={18} color={TINT} />
       <Txt style={{ flex: 1, color: c.text }}>
-        {t('bill.foundSummary', { count, amount: formatMoney(subtotal) })}
+        {t('bill.foundSummary', { count, amount: money(subtotal) })}
       </Txt>
     </View>
   )
@@ -671,12 +677,14 @@ function AssignStep({
   onToggle,
   onAll,
   onRemove,
+  money,
 }: {
   items: SplitItem[]
   people: string[]
   onToggle: (id: string, name: string) => void
   onAll: (id: string) => void
   onRemove: (id: string) => void
+  money: Money
 }) {
   const { c } = useTheme()
   const { t } = useI18n()
@@ -698,7 +706,7 @@ function AssignStep({
                 {it.name}
               </Txt>
               <Txt style={{ fontFamily: fonts.semibold, color: c.text, fontVariant: ['tabular-nums'] }}>
-                {formatMoney(it.price)}
+                {money(it.price)}
               </Txt>
               <Pressable
                 accessibilityLabel={t('common.removeName', { name: it.name })}
@@ -729,7 +737,7 @@ function AssignStep({
             </View>
             {it.people.length > 1 ? (
               <Txt variant="faint" style={{ marginTop: 6 }}>
-                {t('bill.splitWays', { count: it.people.length })} · {formatMoney(it.price / it.people.length)}
+                {t('bill.splitWays', { count: it.people.length })} · {money(it.price / it.people.length)}
               </Txt>
             ) : null}
           </View>
@@ -739,22 +747,22 @@ function AssignStep({
   )
 }
 
-function SummaryStep({ result }: { result: ReturnType<typeof itemSplit> }) {
+function SummaryStep({ result, money }: { result: ReturnType<typeof itemSplit>; money: Money }) {
   const { c } = useTheme()
   const { t } = useI18n()
   return (
     <View style={{ gap: sp.sm }}>
-      <ResultHero kicker={t('bill.billTotal')} amount={formatMoney(result.total)}>
+      <ResultHero kicker={t('bill.billTotal')} amount={money(result.total)}>
         <HeroLine faint>
           {t(result.tax > 0 ? 'bill.totalBreakdown' : 'bill.totalBreakdownNoTax', {
-            subtotal: formatMoney(result.subtotal),
-            tax: formatMoney(result.tax),
-            tip: formatMoney(result.tip),
+            subtotal: money(result.subtotal),
+            tax: money(result.tax),
+            tip: money(result.tip),
           })}
         </HeroLine>
       </ResultHero>
       {result.people.map((p) => (
-        <PersonCard key={p.name} share={p} hasTax={result.tax > 0} />
+        <PersonCard key={p.name} share={p} hasTax={result.tax > 0} money={money} />
       ))}
       {result.unassigned.length > 0 ? (
         <View style={[styles.found, { backgroundColor: TINT + '14', borderColor: TINT + '55' }]}>
@@ -771,7 +779,7 @@ function SummaryStep({ result }: { result: ReturnType<typeof itemSplit> }) {
   )
 }
 
-function PersonCard({ share, hasTax }: { share: PersonShare; hasTax: boolean }) {
+function PersonCard({ share, hasTax, money }: { share: PersonShare; hasTax: boolean; money: Money }) {
   const { c } = useTheme()
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -787,7 +795,7 @@ function PersonCard({ share, hasTax }: { share: PersonShare; hasTax: boolean }) 
           <Txt variant="faint">{t('bill.itemsCount', { count: share.items.length })}</Txt>
         </View>
         <Txt style={{ fontSize: 20, fontFamily: fonts.display, color: c.text, fontVariant: ['tabular-nums'] }}>
-          {formatMoney(share.total)}
+          {money(share.total)}
         </Txt>
         <Chevron size={18} color={c.textFaint} />
       </View>
@@ -797,11 +805,11 @@ function PersonCard({ share, hasTax }: { share: PersonShare; hasTax: boolean }) 
             <Line
               key={it.id}
               label={it.ways > 1 ? `${it.name} (÷${it.ways})` : it.name}
-              value={formatMoney(it.share)}
+              value={money(it.share)}
               small
             />
           ))}
-          <Line label={t(hasTax ? 'bill.taxTipShare' : 'bill.tip')} value={formatMoney(share.extras)} small />
+          <Line label={t(hasTax ? 'bill.taxTipShare' : 'bill.tip')} value={money(share.extras)} small />
         </View>
       ) : null}
     </Card>

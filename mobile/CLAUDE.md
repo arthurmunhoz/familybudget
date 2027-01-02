@@ -1467,8 +1467,11 @@ Architecture, systems, remaining setup, and the improvement backlog are in
     tip step then says it's included instead of asking ("Change the tip" opens
     the options — the 10% is optional). Brazilian tax is inside the prices, so
     `tax` is null and hidden; US suggested tips are not a tip. The prompt says
-    it and `reconcileBill()` settles it with arithmetic. `currency` only picks
-    the suggestion when no tip was charged (`startingTip`: BRL 10%, else 20%).
+    it and `reconcileBill()` settles it with arithmetic. `currency` picks the
+    suggestion when no tip was charged (`startingTip`: BRL 10%, else 20%) and
+    how every amount of the by-item split is written (`formatMoneyIn`, "R$ 14,10";
+    unknown = dollars). The rest of the app, the even split included, is still
+    `formatMoney` = USD.
   - **Printable cards** (`printables/`): a template is data (inches, copies per
     sheet, fields, a card component with FIXED print colours) and
     `PrintableEditor` makes any template a full tool — live preview, colour,

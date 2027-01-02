@@ -157,11 +157,14 @@ export function TipGrid({
   value,
   onChange,
   fromBill,
+  money = formatMoney,
 }: {
   base: number
   value: Tip
   onChange: (t: Tip) => void
   fromBill?: number
+  /** How amounts are written — a scanned bill keeps its own currency. */
+  money?: (n: number) => string
 }) {
   const { c } = useTheme()
   const { t } = useI18n()
@@ -200,7 +203,7 @@ export function TipGrid({
             'bill',
             value.kind === 'amount' && value.amount === fromBill,
             t('calc.tipFromBill'),
-            formatMoney(fromBill),
+            money(fromBill),
             () => {
               setCustom('')
               onChange({ kind: 'amount', amount: fromBill })
@@ -212,7 +215,7 @@ export function TipGrid({
           String(p),
           value.kind === 'pct' && value.pct === p && !customOn,
           p === 0 ? t('calc.noTip') : `${p}%`,
-          formatMoney(tipAmount(base, { kind: 'pct', pct: p })),
+          money(tipAmount(base, { kind: 'pct', pct: p })),
           () => {
             setCustom('')
             onChange({ kind: 'pct', pct: p })
@@ -252,7 +255,7 @@ export function TipGrid({
           ) : null}
         </View>
         <Txt style={{ fontSize: 13, color: customOn ? look.tint : c.textMuted, fontVariant: ['tabular-nums'] }}>
-          {customOn ? formatMoney(tipAmount(base, value)) : t('calc.customPct')}
+          {customOn ? money(tipAmount(base, value)) : t('calc.customPct')}
         </Txt>
       </View>
     </View>
