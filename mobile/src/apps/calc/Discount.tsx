@@ -17,7 +17,7 @@ import { Check, Minus, Pencil, Plus, Tag } from 'lucide-react-native'
 import { Pressable } from '@/components/Pressable'
 import { Txt } from '@/components/ui'
 import { useI18n } from '@/hooks/useI18n'
-import { formatMoney } from '@/lib/format'
+import { currencySymbol, formatMoney, zeroAmount } from '@/lib/format'
 import { fonts, sp, useTheme } from '@/theme/theme'
 
 import { TOOL_LOOK } from './look'
@@ -191,7 +191,7 @@ export function Discount() {
           {/* the original price IS the input; the strike line is drawn over it */}
           <View style={{ alignSelf: 'flex-start' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Txt style={{ fontFamily: fonts.display, fontSize: struck ? 24 : 36, color: onTag, opacity: struck ? 0.75 : 1 }}>$</Txt>
+              <Txt style={{ fontFamily: fonts.display, fontSize: struck ? 24 : 36, color: onTag, opacity: struck ? 0.75 : 1 }}>{currencySymbol()}</Txt>
               <TextInput
                 ref={priceRef}
                 value={price}
@@ -200,7 +200,7 @@ export function Discount() {
                 onFocus={() => setEditing(true)}
                 onBlur={() => setEditing(false)}
                 keyboardType="decimal-pad"
-                placeholder="0.00"
+                placeholder={zeroAmount()}
                 placeholderTextColor="rgba(255,255,255,0.55)"
                 autoFocus
                 style={{
@@ -244,13 +244,13 @@ export function Discount() {
               onLayout={(e) => setDigitsW(e.nativeEvent.layout.width)}
               style={{ position: 'absolute', opacity: 0, fontFamily: fonts.display, fontSize: struck ? 24 : 36 }}
             >
-              {price || '0.00'}
+              {price || zeroAmount()}
             </Txt>
             <Txt
               onLayout={(e) => setPriceW(e.nativeEvent.layout.width)}
               style={{ position: 'absolute', opacity: 0, fontFamily: fonts.display, fontSize: 24 }}
             >
-              ${price || '0.00'}
+              {currencySymbol()}{price || zeroAmount()}
             </Txt>
             <Animated.View
               pointerEvents="none"

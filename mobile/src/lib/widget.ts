@@ -6,6 +6,8 @@
 import { Platform } from 'react-native'
 import { ExtensionStorage } from '@bacons/apple-targets'
 
+import { currencySymbol } from './format'
+
 export const APP_GROUP = 'group.com.oneroof.app'
 // Must match the `kind:` string in NudgesWidget.swift's StaticConfiguration.
 const NUDGES_WIDGET_KIND = 'NudgesWidget'
@@ -66,6 +68,19 @@ export function syncBudgetWidget(budgets: BudgetWidgetItem[]): void {
   if (!s) return
   try {
     s.set('budgets', JSON.stringify(budgets))
+    ExtensionStorage.reloadWidget()
+  } catch {
+    /* native module unavailable — ignore */
+  }
+}
+
+/** The symbol the Money widget writes (lib/currency). Its own key: the live
+ *  fetch answers with the server's '$', which knows no country. */
+export function syncMoneySymbol(): void {
+  const s = store()
+  if (!s) return
+  try {
+    s.set('money_symbol', currencySymbol())
     ExtensionStorage.reloadWidget()
   } catch {
     /* native module unavailable — ignore */

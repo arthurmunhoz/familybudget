@@ -38,10 +38,12 @@ import { Pressable } from '@/components/Pressable'
 import { Card, Txt } from '@/components/ui'
 import { useI18n } from '@/hooks/useI18n'
 import { useAuth } from '@/lib/auth'
+import { deviceCurrency } from '@/lib/currency'
 import { formatMoneyIn } from '@/lib/format'
 import { usePlus } from '@/lib/plus'
 import { fonts, radius, sp, useTheme } from '@/theme/theme'
 
+import { AddToMoney } from './AddToMoney'
 import { pickBillPhoto, scanBill, ScanError, type ScannedBill } from './billScan'
 import { TOOL_LOOK, toolCard } from './look'
 import { ChoiceChip, SectionLabel, ToolHeroArt } from './ToolHead'
@@ -67,7 +69,7 @@ export function ItemSplitWizard() {
   const { c } = useTheme()
   const { t } = useI18n()
   const { isFree } = usePlus()
-  const { profiles } = useAuth()
+  const { profile, profiles } = useAuth()
 
   const [stage, setStage] = useState<Stage>('intro')
   const [dir, setDir] = useState<1 | -1>(1)
@@ -405,6 +407,12 @@ export function ItemSplitWizard() {
         ? t('calc.noTip')
         : `${tip.pct}% · ${money(result.tip)}`
 
+  // My own line, when I'm one of the people splitting — and never an amount in
+  // another currency than the one Money is kept in.
+  const me = profile ? profile.display_name?.trim() || profile.email : null
+  const mine = result.people.find((p) => p.name === me)?.total ?? 0
+  const canAdd = mine > 0 && (!currency || currency === deviceCurrency())
+
   function share() {
     const lines = [
       t('bill.shareHeader', { total: money(result.total) }),
@@ -451,6 +459,7 @@ export function ItemSplitWizard() {
         />
         <EditRow icon={HandCoins} label={t('bill.tip')} value={tipLabel} onPress={() => edit('extras')} />
       </View>
+      {canAdd ? <AddToMoney amount={mine} /> : null}
       <Pressable onPress={newPhoto} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', padding: sp.md, marginTop: sp.sm }}>
         <Camera size={16} color={TINT} />
         <Txt style={{ fontFamily: fonts.semibold, fontSize: 14, color: TINT }}>{t('bill.newPhoto')}</Txt>

@@ -11,7 +11,7 @@ import { GradientBox } from '@/components/home/GradientBox'
 import { Pressable } from '@/components/Pressable'
 import { Txt } from '@/components/ui'
 import { useI18n } from '@/hooks/useI18n'
-import { formatMoney } from '@/lib/format'
+import { currencySymbol, formatMoney, zeroAmount } from '@/lib/format'
 import { fonts, sp, useTheme } from '@/theme/theme'
 
 import { useToolLook } from './look'
@@ -42,14 +42,14 @@ export function MoneyHero({
       ]}
     >
       {/* The symbol follows the amount's state so the two read as ONE figure —
-          a grey $ beside a dark number looked like the amount was greyed out. */}
-      <Txt style={{ fontSize: 34, fontFamily: fonts.display, color: value ? look.tint : c.textFaint }}>$</Txt>
+          a grey symbol beside a dark number looked like the amount was greyed out. */}
+      <Txt style={{ fontSize: 34, fontFamily: fonts.display, color: value ? look.tint : c.textFaint }}>{currencySymbol()}</Txt>
       <TextInput
         value={value}
         onChangeText={(s) => onChangeText(s.replace(/[^0-9.,]/g, ''))}
         onSubmitEditing={onSubmit}
         keyboardType="decimal-pad"
-        placeholder="0.00"
+        placeholder={zeroAmount()}
         placeholderTextColor={c.textFaint}
         autoFocus
         style={{

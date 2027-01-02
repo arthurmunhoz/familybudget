@@ -503,7 +503,19 @@ export default async function handler(req: any, res: any) {
       .single()
     const moverName = mover?.display_name || ev.user_email.split('@')[0]
     const title = `${place.icon || '📍'} ${place.name}`
-    const body = ev.type === 'arrive' ? `${moverName} arrived` : `${moverName} left`
+    // In each recipient's own language; one with no saved language gets the one
+    // most of the family uses (same rule as the morning digest).
+    const members = [...placeMembers]
+    const { data: langRows } = await db.from('user_settings').select('email, language').in('email', members)
+    const langOf = new Map((langRows ?? []).map((r: any) => [r.email as string, r.language as string]))
+    const count = (l: string) => [...langOf.values()].filter((v) => v === l).length
+    const familyLang = ['en', 'pt', 'es'].sort((a, b) => count(b) - count(a))[0]
+    const bodyFor = (email: string) => {
+      const l = langOf.get(email) ?? familyLang
+      if (l === 'pt') return ev.type === 'arrive' ? `${moverName} chegou` : `${moverName} saiu`
+      if (l === 'es') return ev.type === 'arrive' ? `${moverName} llegó` : `${moverName} salió`
+      return ev.type === 'arrive' ? `${moverName} arrived` : `${moverName} left`
+    }
 
     // By person, not by the registration's household (see householdMembers).
     const placeMulti = await multiHousehold(db, recipients)
@@ -519,7 +531,7 @@ export default async function handler(req: any, res: any) {
     for (const s of subs ?? []) {
       const placePayload = JSON.stringify({
         title: labelled(title, placeHhName, placeMulti.has(s.user_email)),
-        body,
+        body: bodyFor(s.user_email),
         url: '/location',
         tag: `place-${ev.id}`,
       })
@@ -543,7 +555,7 @@ export default async function handler(req: any, res: any) {
       (placeTokens ?? []).map((t: any) => ({
         to: t.token,
         title: labelled(title, placeHhName, placeMulti.has(t.user_email)),
-        body,
+        body: bodyFor(t.user_email),
         data: { url: '/location', household: ev.household_id },
         sound: 'default' as const,
         // FCM transport priority, NOT the channel's importance. Without it the

@@ -6,26 +6,12 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 
 import { Txt } from '@/components/ui'
 import { useI18n } from '@/hooks/useI18n'
+import { formatPerUnit, parseAmount } from '@/lib/format'
 import { radius, sp, useTheme } from '@/theme/theme'
 
-// Currency with extra precision for tiny per-unit prices.
-const perUnitFmt = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  maximumFractionDigits: 4,
-})
-export const formatPerUnit = (n: number) => perUnitFmt.format(n)
-
-/** Parse a user-typed amount; blank/garbage → 0. A lone comma is a DECIMAL
- *  comma — the iOS decimal pad types the device locale's separator, so on a
- *  Brazilian or Spanish phone "12,50" means twelve-fifty, not 1250. Commas
- *  next to a dot ("1,234.50") are thousands separators. */
-export function num(s: string): number {
-  const commas = (s.match(/,/g) ?? []).length
-  const clean = commas === 1 && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, '')
-  const n = parseFloat(clean)
-  return Number.isFinite(n) ? n : 0
-}
+/** Typed amounts and quantities. */
+export const num = parseAmount
+export { formatPerUnit }
 
 // ── Result row (label left, value right) ─────────────────────────────────────
 

@@ -47,7 +47,7 @@ import type { TKey } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { syncBudgetWidget, type BudgetWidgetItem } from '@/lib/widget'
 import { BudgetAccessSheet } from './BudgetAccessSheet'
-import { formatMoney, periodEndISO, periodLabel } from '@/lib/format'
+import { currencySymbol, formatMoney, periodEndISO, periodLabel } from '@/lib/format'
 import type { Budget, Entry, Month, Period } from '@/lib/types'
 import { fonts, radius, sp, useTheme } from '@/theme/theme'
 
@@ -172,7 +172,7 @@ export default function Budgets() {
         balance: stat?.balance ?? 0,
         income: stat?.income ?? 0,
         spent: stat?.spent ?? 0,
-        currency: '$',
+        currency: currencySymbol(),
       }
     })
     syncBudgetWidget(items)

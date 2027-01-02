@@ -11,6 +11,7 @@ import { useI18n } from '@/hooks/useI18n'
 import { formatMoney } from '@/lib/format'
 import { sp, useTheme } from '@/theme/theme'
 
+import { AddToMoney } from './AddToMoney'
 import { num } from './shared'
 import { evenSplit, type Tip } from './splitMath'
 import { EditRow, HeroLine, MoneyHero, PeopleCount, ResultHero, TipGrid } from './steps'
@@ -166,6 +167,7 @@ export function EvenSplitWizard({
         <EditRow icon={UsersRound} label={t('calc.split')} value={t('calc.people', { count: people })} onPress={() => edit(1)} />
         <EditRow icon={HandCoins} label={t('calc.tipPct')} value={tipLabel} onPress={() => edit(2)} />
       </View>
+      <AddToMoney amount={r.per} />
     </WizardScreen>
   )
 }

@@ -1,12 +1,18 @@
 import type { Period } from './types'
 
-const usd = new Intl.NumberFormat('en-US', {
+// Modo Casa writes money in the currency of the country the device is in, like
+// the phones do (mobile/src/lib/currency.ts). A browser has no region setting —
+// "pt-BR" is a language — so the time zone answers: Brazil, else dollars.
+const BR_ZONE =
+  /^(Brazil\/.+|America\/(Sao_Paulo|Bahia|Fortaleza|Recife|Maceio|Belem|Araguaina|Santarem|Manaus|Cuiaba|Campo_Grande|Porto_Velho|Boa_Vista|Rio_Branco|Porto_Acre|Eirunepe|Noronha))$/
+const inBrazil = BR_ZONE.test(Intl.DateTimeFormat().resolvedOptions().timeZone ?? '')
+const money = new Intl.NumberFormat(inBrazil ? 'pt-BR' : 'en-US', {
   style: 'currency',
-  currency: 'USD',
+  currency: inBrazil ? 'BRL' : 'USD',
 })
 
 export function formatMoney(amount: number): string {
-  return usd.format(amount)
+  return money.format(amount)
 }
 
 function parseISO(iso: string): Date {

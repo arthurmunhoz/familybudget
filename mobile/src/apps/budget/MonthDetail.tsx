@@ -61,6 +61,7 @@ export default function MonthDetail({
   autoAdd = false,
   autoScan = false,
   openEntryId,
+  initialEntry,
 }: {
   monthId: string
   /** True when arriving from the home card's "＋ New entry" (?add=1). */
@@ -69,6 +70,8 @@ export default function MonthDetail({
   autoScan?: boolean
   /** Open this entry's form once loaded (?entry=<id>). */
   openEntryId?: string
+  /** With autoAdd: what the form starts filled with. */
+  initialEntry?: EntryPrefill
 }) {
   const { c, dark } = useTheme()
   const { t } = useI18n()
@@ -83,7 +86,7 @@ export default function MonthDetail({
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Entry | null>(null)
-  const [prefill, setPrefill] = useState<EntryPrefill | undefined>(undefined)
+  const [prefill, setPrefill] = useState<EntryPrefill | undefined>(autoAdd ? initialEntry : undefined)
   const [scanning, setScanning] = useState(false)
   // Receipt ↔ lists: the open list items the scan matched ride with the
   // prefill and are offered ONLY once that entry is saved (cancel drops them).
@@ -148,7 +151,7 @@ export default function MonthDetail({
     if (!autoAdd || autoAddDone.current || loading || !month) return
     autoAddDone.current = true
     setEditing(null)
-    setPrefill(undefined)
+    // `prefill` already holds `initialEntry` (a split bill's share), if any.
     setFormOpen(true)
   }, [autoAdd, loading, month])
 

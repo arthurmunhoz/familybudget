@@ -12,6 +12,9 @@ import {
 } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
+import { loadCurrency } from '../lib/currency'
+import { setDateLang } from '../lib/format'
+import { syncMoneySymbol } from '../lib/widget'
 import { DICTS, detectLang, type Lang, type TKey } from '../lib/i18n'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -42,6 +45,20 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuth()
   const email = profile?.email ?? null
   const [lang, setLangState] = useState<Lang>(() => detectLang())
+
+  // lib/format's date helpers write in this language. During render, so the
+  // children of this very render already read it.
+  setDateLang(lang)
+
+  // Android keeps the currency of its first launch (lib/currency); a re-render
+  // is only needed when that differs from what was just detected.
+  const [, setCurrency] = useState<string | null>(null)
+  useEffect(() => {
+    void loadCurrency().then((code) => {
+      setCurrency(code)
+      syncMoneySymbol()
+    })
+  }, [])
 
   // Hydrate the cached choice on mount.
   useEffect(() => {

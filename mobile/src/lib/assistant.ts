@@ -1407,6 +1407,8 @@ export async function budgetsWithMonths(): Promise<{ budgets: Budget[]; months: 
     supabase.from('budgets').select('*').order('created_at'),
     supabase.from('months').select('*').order('start_date', { ascending: false }),
   ])
+  // No connection is not "no budget yet".
+  if (b.error || m.error) throw b.error ?? m.error
   return { budgets: (b.data ?? []) as Budget[], months: (m.data ?? []) as Month[] }
 }
 

@@ -63,7 +63,7 @@ import {
   type Category,
 } from '@/lib/categories'
 import { track } from '@/lib/analytics'
-import { addDaysISO, formatMoney, shortName, todayISO } from '@/lib/format'
+import { addDaysISO, amountText, currencySymbol, formatDayShort, formatMoney, parseAmount, shortName, todayISO, zeroAmount } from '@/lib/format'
 import { memberColor } from '@/lib/calendar'
 import { supabase } from '@/lib/supabase'
 import type { CategoryOverride, CategoryRule, CustomCategory, Entry, EntryType, Profile } from '@/lib/types'
@@ -104,12 +104,6 @@ function useLookTint(): { tint: string; soft: string; colors: Gradient | null } 
  *  written to sit inline after a label; under one, the brackets are noise. */
 function bareHint(s: string): string {
   return s.replace(/^\s*\((.*)\)\s*$/, '$1')
-}
-
-/** "Nov 3" — short enough to sit in the date segment. */
-function shortDay(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
 // ── Row pieces (module scope: never define components in a render body) ────
@@ -607,7 +601,7 @@ export default function EntryForm({
   const [type, setType] = useState<EntryType>(entry?.type ?? 'expense')
   const [label, setLabel] = useState(entry?.label ?? initial?.label ?? '')
   const [amount, setAmount] = useState(
-    entry ? String(entry.amount) : initial?.amount ? String(initial.amount) : '',
+    entry ? amountText(Number(entry.amount)) : initial?.amount ? amountText(Number(initial.amount)) : '',
   )
   const [category, setCategory] = useState(entry?.category ?? initial?.category ?? 'other')
   const [categoryTouched, setCategoryTouched] = useState(
@@ -632,8 +626,8 @@ export default function EntryForm({
     setCategory(suggestCategory(label, rules))
   }, [label, categoryTouched, type, rules])
 
-  const parsedAmount = parseFloat(amount.replace(',', '.'))
-  const amountValid = !Number.isNaN(parsedAmount) && parsedAmount > 0
+  const parsedAmount = parseAmount(amount)
+  const amountValid = parsedAmount > 0
 
   const selectedCat = categoryById(category, localCats, localOverrides)
   // Built-in names are localized UNLESS the household overrode the name.
@@ -777,7 +771,7 @@ export default function EntryForm({
     ...(inPeriod(yesterday) ? [{ value: 'yesterday' as const, label: t('entry.yesterday') }] : []),
     {
       value: 'other' as const,
-      label: dateIsOther ? shortDay(date) : undefined,
+      label: dateIsOther ? formatDayShort(date) : undefined,
       icon: <CalendarDays size={15} color={dateIsOther ? c.text : c.textMuted} />,
       a11y: t('entry.pickDate'),
     },
@@ -883,13 +877,13 @@ export default function EntryForm({
               marginRight: 2,
             }}
           >
-            {type === 'expense' ? '−$' : '+$'}
+            {`${type === 'expense' ? '−' : '+'}${currencySymbol()}`}
           </Txt>
           <TextInput
             value={amount}
             onChangeText={(v) => setAmount(v.replace(/[^0-9.,]/g, ''))}
             keyboardType="decimal-pad"
-            placeholder="0.00"
+            placeholder={zeroAmount()}
             placeholderTextColor={c.textFaint}
             autoFocus={!entry && !initial?.amount}
             accessibilityLabel={t('entry.amount')}

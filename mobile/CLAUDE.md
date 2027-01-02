@@ -1143,6 +1143,18 @@ Architecture, systems, remaining setup, and the improvement backlog are in
   cropper over it. Reusable for any round avatar; the crop maths is in
   `cropRect` (source pixels, not screen), kept separate so it can be reasoned
   about without a device.
+- **Currency = the country the app was installed in (owner, 2027-01; `lib/currency`).**
+  No setting, no DB column, nothing converted — two phones of one family in
+  different countries write the same number with different symbols. iOS: the
+  Region setting. Android has none (its locale is a LANGUAGE), so the time zone
+  decides US / Brazil, else the locale, and the first answer is kept in
+  AsyncStorage. NEVER hardcode `$`, `0.00` or `'en-US'`: use `formatMoney`,
+  `currencySymbol()`, `zeroAmount()`, `amountText()` (number → field) and
+  `parseAmount()` (field → number). The iOS Money widget prefers the App Group
+  key `money_symbol` over the server's '$'. Modo Casa does the same from the
+  browser's time zone (`src/lib/format.ts` at the repo root).
+  Dates from `lib/format` (and `timeAgo`) follow the app language through
+  `setDateLang`, called by the i18n provider.
 - **i18n** `@/hooks/useI18n`: `useI18n()` → `{ t, lang, setLang }`. Dicts in
   `@/lib/i18n` (en/es/pt) are the PWA dicts copied verbatim — add keys to all 3.
 - **Pet Care shows ONE "Care" list for everything that repeats** (2026-11,
@@ -1470,8 +1482,12 @@ Architecture, systems, remaining setup, and the improvement backlog are in
     it and `reconcileBill()` settles it with arithmetic. `currency` picks the
     suggestion when no tip was charged (`startingTip`: BRL 10%, else 20%) and
     how every amount of the by-item split is written (`formatMoneyIn`, "R$ 14,10";
-    unknown = dollars). The rest of the app, the even split included, is still
-    `formatMoney` = USD.
+    unknown = the phone's currency).
+    **"Add my share to Money"** (`AddToMoney`, 2027-01) ends both splits: it only
+    OPENS the budget's entry form prefilled (route params `add`, `amount`,
+    `label`, `category` → `MonthDetail initialEntry`), asking which budget when
+    there are several. By item it shows only when the signed-in member is one of
+    the people and the bill's currency is the phone's.
   - **Printable cards** (`printables/`): a template is data (inches, copies per
     sheet, fields, a card component with FIXED print colours) and
     `PrintableEditor` makes any template a full tool — live preview, colour,
@@ -1885,7 +1901,7 @@ map (`@rnmapbox/maps`) and background location (`expo-location` +
   UI: `PlacesSheet` (Places / Activity tabs) + `PlaceForm` from the Whereabouts
   header. Gotchas: **iOS caps monitored regions at 20** (`MAX_REGIONS`) and
   enforces a ~100 m radius floor. A new place pins to your CURRENT location (no
-  map-drag picker yet). Push copy is English-only.
+  map-drag picker yet). Push copy is in each recipient's `user_settings.language` (none saved → the family's most common one).
   - **Geofence registration is PER-DEVICE, but places are household-shared — so
     `syncGeofences()` must run globally, not on a screen.** It's mounted via
     `useGeofenceSync()` in `_layout.tsx` (login + every foreground), mirroring

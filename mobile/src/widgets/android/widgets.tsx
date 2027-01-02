@@ -8,6 +8,9 @@
 import { FlexWidget, ImageWidget, TextWidget } from 'react-native-android-widget'
 import type { WidgetInfo } from 'react-native-android-widget'
 
+import { loadCurrency } from '@/lib/currency'
+import { formatMoney } from '@/lib/format'
+
 import { Check, G, Kicker, Line, Message, Shell, accent, look, tile, type Look } from './kit'
 import { awGet, hasToken, localDay, widgetApi, widgetDark, widgetLang, type Lang } from './store'
 import { wt } from './strings'
@@ -216,8 +219,7 @@ type BudgetResp = {
     entries: { emoji: string; label: string; amount: number; type: string }[]
   } | null
 }
-const money = (n: number, cur: string, lang: Lang) =>
-  `${n < 0 ? '−' : ''}${cur}${Math.abs(n).toLocaleString(locale(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const money = (n: number) => `${n < 0 ? '−' : ''}${formatMoney(Math.abs(n))}`
 
 async function renderBudget({ L, lang, info }: Ctx) {
   const g = G.budget
@@ -225,6 +227,7 @@ async function renderBudget({ L, lang, info }: Ctx) {
   const pick = await awGet<{ id: string }[]>('budgets')
   const data = await widgetApi<BudgetResp>('budget', { day: localDay(), budgetId: pick?.[0]?.id ?? null })
   const b = data?.budget
+  await loadCurrency()
   if (!data) return (
     <Shell g={g} L={L} uri="oneroof:///budget">
       <Kicker text={wt(lang, 'money')} color={accent(g, L)} />
@@ -243,13 +246,13 @@ async function renderBudget({ L, lang, info }: Ctx) {
     <Shell g={g} L={L} uri={uri}>
       <Kicker text={b.name} color={accent(g, L)} />
       <TextWidget
-        text={money(b.balance, b.currency, lang)}
+        text={money(b.balance)}
         maxLines={1}
         style={{ fontSize: 26, fontWeight: '700', color: b.balance < 0 ? '#E4554A' : L.ink, marginTop: 6 }}
       />
       <FlexWidget style={{ flexDirection: 'row', width: 'match_parent', marginTop: 4, flexGap: 10 }}>
-        <Line text={`↑ ${money(b.income, b.currency, lang)}`} color={L.dark ? '#5FD3A2' : '#1F9E68'} size={12} bold />
-        <Line text={`↓ ${money(b.spent, b.currency, lang)}`} color="#E4554A" size={12} bold />
+        <Line text={`↑ ${money(b.income)}`} color={L.dark ? '#5FD3A2' : '#1F9E68'} size={12} bold />
+        <Line text={`↓ ${money(b.spent)}`} color="#E4554A" size={12} bold />
       </FlexWidget>
       {rows > 0 ? (
         <FlexWidget style={{ flexDirection: 'column', width: 'match_parent', marginTop: 10, flexGap: 4 }}>
@@ -260,7 +263,7 @@ async function renderBudget({ L, lang, info }: Ctx) {
                 <Line text={e.label} color={L.ink} size={13} />
               </FlexWidget>
               <Line
-                text={`${e.type === 'income' ? '+' : '−'}${b.currency}${e.amount.toFixed(2)}`}
+                text={`${e.type === 'income' ? '+' : '−'}${formatMoney(e.amount)}`}
                 color={e.type === 'income' ? (L.dark ? '#5FD3A2' : '#1F9E68') : L.soft}
                 size={13}
               />

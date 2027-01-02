@@ -23,6 +23,8 @@ import { fonts, sp, useTheme } from '@/theme/theme'
 
 import { DealPending, DealVerdict } from './DealVerdict'
 import { TOOL_LOOK } from './look'
+import { currencySymbol, zeroAmount } from '@/lib/format'
+
 import { formatPerUnit, num } from './shared'
 import { ProductShelf } from './ProductShelf'
 import { SectionLabel, ToolHero } from './ToolHead'
@@ -86,12 +88,12 @@ function OfferColumn({
       <View style={{ gap: 4 }}>
         <Txt style={[styles.fieldLabel, { color: c.textMuted }]}>{t('calc.price')}</Txt>
         <View style={[styles.field, { backgroundColor: c.surface2 }]}>
-          <Txt style={{ color: price ? c.text : c.textFaint, fontFamily: fonts.display, fontSize: 18 }}>$</Txt>
+          <Txt style={{ color: price ? c.text : c.textFaint, fontFamily: fonts.display, fontSize: 18 }}>{currencySymbol()}</Txt>
           <TextInput
             value={price}
             onChangeText={setPrice}
             keyboardType="decimal-pad"
-            placeholder="0.00"
+            placeholder={zeroAmount()}
             placeholderTextColor={c.textFaint}
             style={[styles.fieldInput, { color: c.text }]}
           />

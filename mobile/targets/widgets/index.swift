@@ -68,7 +68,10 @@ func money(_ v: Double, _ symbol: String) -> String {
   n.numberStyle = .decimal
   n.maximumFractionDigits = 0
   let num = n.string(from: NSNumber(value: v.rounded())) ?? "\(Int(v.rounded()))"
-  return symbol + num
+  // The phone's currency, mirrored by the app (money_symbol); `symbol` is only
+  // the fallback for an app that hasn't been opened since the update.
+  let s = groupDefaults()?.string(forKey: "money_symbol") ?? symbol
+  return s + (s.count > 1 ? "\u{00A0}" : "") + num
 }
 
 // Deep link into the app's entry flow for a budget's current period. Mirrors the
